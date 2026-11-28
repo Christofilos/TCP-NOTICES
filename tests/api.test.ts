@@ -168,6 +168,31 @@ const PW = { 'x-app-password': 'correct horse' };
   r = await call(H.cron, { headers: { authorization: 'Bearer cronsecret' } });
   check('failed reminder is retried next run', r.json.sent === 1);
 
+  console.log('renaming saved "Option period lifting" notices');
+  check('title renamed, the rest kept', L.renamedTitle('Option period lifting') === 'Hire Option Period' && L.renamedTitle('option period lifting (5 days)') === 'Hire Option Period (5 days)');
+  check('other titles untouched', L.renamedTitle('Hire Option Period') === 'Hire Option Period' && L.renamedTitle('Notice of option period lifting') === 'Notice of option period lifting' && L.renamedTitle('Hire payment') === 'Hire payment');
+  {
+    const old: any = { contracts: [{ id: 'oc', vessel: 'MV Old', party: 'P', ref: '', delivery: '', redelivery: '' }],
+      notices: [{ id: 'op1', cid: 'oc', title: 'Option period lifting', type: 'contract', date: L.londonToday(), done: false, rems: [{ days: 3, to: ['o@x.com'] }] },
+        { id: 'op2', cid: 'oc', title: 'Hire payment', type: 'contract', date: '2027-01-01', done: false }] };
+    const keepDb = JSON.stringify(fakes.db);
+    fakes.db['tcp:state'] = JSON.stringify({ state: old, rev: 7, updatedAt: 'x' });
+    delete fakes.db['tcp:sent'];
+    r = await call(H.getState, { headers: PW });
+    check('the page receives the new name for saved notices, same revision', r.json.state.notices[0].title === 'Hire Option Period' && r.json.state.notices[1].title === 'Hire payment' && r.json.rev === 7);
+    check('nothing is rewritten just by reading', JSON.parse(fakes.db['tcp:state']).state.notices[0].title === 'Option period lifting');
+    r = await call(H.putState, { method: 'PUT', headers: PW, body: { state: old, baseRev: 7 } });
+    check('a save from a device still holding the old name stores the new one', r.status === 200 && JSON.parse(fakes.db['tcp:state']).state.notices[0].title === 'Hire Option Period');
+    fakes.db['tcp:state'] = JSON.stringify({ state: old, rev: 9, updatedAt: 'x' });
+    const before2 = sentMails.length;
+    r = await call(H.cron, { headers: { authorization: 'Bearer cronsecret' } });
+    check('reminder emails use the new name', r.json.sent === 1 && /Hire Option Period/.test(sentMails[before2].body.subject) && !/Option period lifting/.test(JSON.stringify(sentMails[before2].body)));
+    r = await call(H.cron, { headers: { authorization: 'Bearer cronsecret' } });
+    check('the renamed notice is not emailed twice', r.json.sent === 0);
+    Object.keys(fakes.db).forEach(function (k) { delete fakes.db[k]; });
+    Object.assign(fakes.db, JSON.parse(keepDb));
+  }
+
   console.log('calendar colours');
   const k = (t: string) => calKind({ id: 'x', cid: 'c', title: t, type: 'contract', date: '2026-12-01', done: false });
   check('Hire Option Period is orange', k('Hire Option Period') === 'ol');

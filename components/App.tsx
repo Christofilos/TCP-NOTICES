@@ -385,7 +385,7 @@ export default function App() {
             onEditNotice={openNotice} editRequest={contractReq}
             finder={finder} setFinder={setFinder} onContractSaved={revealContract} />
           <NoticesPane state={data} hidden={tab !== 'n'} selected={pick.date} selectedSeq={pick.seq} change={change} request={noticeReq}
-            finder={finder} setFinder={setFinder} />
+            finder={finder} setFinder={setFinder} onContractSaved={revealContract} />
           <ArchivePane state={data} hidden={tab !== 'a'} change={change} />
           <button className="ghost" id="notif" type="button" style={{ marginTop: 12 }} onClick={askNotify}>{notifText}</button>
         </aside>

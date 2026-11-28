@@ -55,7 +55,9 @@ label[hidden],small[hidden]{display:none}
 .days input{width:auto;padding:0;margin:0}
 .banner ul{margin:6px 0 0;padding-left:18px;font-weight:400}
 .layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
-@media (max-width:860px){.layout{grid-template-columns:1fr}}
+@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}}
+/* Very small phones (320px): tighter tabs so Contracts / Notices / Archive (n) fit */
+@media (max-width:380px){.tabs button{padding:8px 8px}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
 .head{display:flex;align-items:center;gap:8px;margin-bottom:12px}
 .head h2{flex:1;margin:0;font-size:1.15rem}

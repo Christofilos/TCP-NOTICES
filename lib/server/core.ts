@@ -149,7 +149,7 @@ export function cleanState(raw: any): AppState | null {
     const id = str(n.id, 80);
     if (!id || seenN[id] || !DATE_RE.test(n.date)) return;
     seenN[id] = true;
-    const out: Notice = { id: id, cid: str(n.cid, 60), title: str(n.title, 80), type: n.type === 'contract' ? 'contract' : 'shipping', date: n.date, done: !!n.done };
+    const out: Notice = { id: id, cid: str(n.cid, 60), title: renamedTitle(str(n.title, 80)), type: n.type === 'contract' ? 'contract' : 'shipping', date: n.date, done: !!n.done };
     if (TIME_RE.test(n.time)) out.time = n.time;
     const notes = str(n.notes, 1000).trim(); if (notes) out.notes = notes;
     if (n.archived === true) { out.archived = true; if (DATE_RE.test(n.archivedAt)) out.archivedAt = n.archivedAt; }
@@ -172,10 +172,28 @@ export function cleanState(raw: any): AppState | null {
 
 export interface StoredState { state: AppState; rev: number; updatedAt: string }
 
+/*
+ * "Option period lifting" was renamed "Hire Option Period" (owner's request, 2026-11-28), including
+ * notices already saved. Old titles are renamed whenever the data is read (page, reminder emails)
+ * and stored renamed on the next save. Nothing is rewritten on its own, so no device gets a
+ * "someone else saved" prompt, and reminders are tracked by notice id, so none is sent twice.
+ */
+export function renamedTitle(t: string): string {
+  return t.replace(/^option period lifting/i, 'Hire Option Period');
+}
+
 export async function loadState(): Promise<StoredState | null> {
   const raw = await redis(['GET', KEYS.state]);
   if (!raw) return null;
-  try { const rec = JSON.parse(raw); return rec && rec.state ? rec : null; } catch (e) { return null; }
+  try {
+    const rec = JSON.parse(raw);
+    if (!rec || !rec.state) return null;
+    if (Array.isArray(rec.state.notices)) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      rec.state.notices.forEach(function (n: any) { if (n && typeof n.title === 'string') n.title = renamedTitle(n.title); });
+    }
+    return rec;
+  } catch (e) { return null; }
 }
 
 /* ---------- Which reminders are due today? (pure, easy to test) ---------- */

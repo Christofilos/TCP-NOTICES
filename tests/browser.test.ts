@@ -637,11 +637,13 @@ function plusDays(n: number) {
   ok('several matches stay listed, the chosen one kept', (await S.locator('#n-contract option').count()) === 2 && /MV Charlie/.test(await pickedText()));
   await S.fill('#n-contract-find', 'zzzz');
   ok('no match lists every contract again', /No contract matches/.test(await text(S, '#n-contract-found')) && (await S.locator('#n-contract option').count()) > 4);
+  await S.click('#n-ph-upcoming');   // Bravo is Active now, so this filter hides it
   await S.fill('#n-contract-find', 'bravo');
   await S.selectOption('#n-what', ''); await S.fill('#n-title', 'Found by typing'); await S.fill('#n-date', plusDays(70));
   await S.click('#n-submit'); await saved(S);
   const bravoId = stored().state.contracts.find((c: any) => c.vessel === 'MV Bravo').id;
   ok('a notice added after typing goes on that contract', stored().state.notices.some((n: any) => n.title === 'Found by typing' && n.cid === bravoId));
+  ok('a notice saved on a contract the filter hides is shown (filter back to All)', await pressed('#n-ph-all') && await S.locator('#nlist li').filter({ hasText: 'Found by typing' }).isVisible());
   await S.click('#tab-c'); await S.click('#c-ph-all');
   await S.locator('#list .ccard').filter({ hasText: 'MV Delta' }).locator('button:has-text("Add notice")').click();
   ok('Add notice on a card clears the finder and picks that contract', (await S.inputValue('#n-contract-find')) === '' && /MV Delta/.test(await pickedText()));
@@ -703,6 +705,12 @@ function plusDays(n: number) {
   ok('after adding a notice its contract\'s page is shown, opened', (await curPage('n')) === '1' && await S.locator('#nlist li').filter({ hasText: 'Paged notice' }).isVisible());
   await S.setViewportSize({ width: 390, height: 900 });
   ok('phone: no sideways scroll with the page buttons', await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await S.setViewportSize({ width: 320, height: 800 });
+  for (const t of ['#tab-c', '#tab-n', '#tab-a']) {
+    await S.click(t);
+    ok('small phone (320px): no sideways scroll on ' + t.slice(5), await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), String(await S.evaluate(() => document.documentElement.scrollWidth)));
+  }
+  await S.click('#tab-c');
 
   console.log('phone');
   const P = await device(undefined, 390);

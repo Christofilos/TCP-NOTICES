@@ -38,6 +38,7 @@ export default function NoticesPane(props: {
   request: NoticeRequest | null;
   finder: FinderState;                 // search box and status buttons, shared with the Contracts tab
   setFinder: (f: FinderState) => void;
+  onContractSaved: (cid: string) => void;  // App shows everything again if the filter would hide that contract
 }) {
   const { state } = props;
   const [f, setF] = useState<Fields>(function () { return defaults(props.selected); });
@@ -160,7 +161,7 @@ export default function NoticesPane(props: {
           if (notes) cur.notes = notes; else delete cur.notes;
         }
       });
-      openGroup(cid);
+      props.onContractSaved(cid); openGroup(cid);
       setEditing(null); setF(defaults(props.selected)); setMsg({ text: 'Changes saved.', good: true });
       return;
     }
@@ -190,7 +191,7 @@ export default function NoticesPane(props: {
     if (skipped) setMsg({ text: skipped + (skipped === 1 ? ' notice was' : ' notices were') + ' already on this contract, so not added again.' + (added ? ' ' + added + ' added.' : '') });
     else setMsg({ text: added + (added === 1 ? ' notice added.' : ' notices added.'), good: true });
     set('title', ''); set('notes', '');
-    openGroup(cid);
+    props.onContractSaved(cid); openGroup(cid);
   }
 
   /* Archive the notice being edited. Restore or delete it on the Archive tab. */
