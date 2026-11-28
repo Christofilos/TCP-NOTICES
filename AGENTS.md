@@ -36,6 +36,7 @@ components/
   NoticesPane.tsx           Notices tab ("What is due?", reminders, comments, list by contract)
   ArchivePane.tsx           Archive tab (archived contracts and notices: restore, delete for good)
   Finder.tsx                Search box and status buttons above the contract lists
+  Pager.tsx                 10 contracts per page and the page buttons under the lists
   EmailPanel.tsx            Test email, preview, send now, sent list, sign out
   forms.ts                  runIfValid, enterPresses
 lib/
@@ -134,6 +135,8 @@ Owner's request, 2026-11-28 (`components/Finder.tsx`, `phaseOf`/`matchesSearch`/
 - Upcoming = delivery still to come, Ended = redelivery has passed, Active now = in between. A contract without dates counts as Active now.
 - The list starts on **All**, deliberately: delivery notices fall due while a contract is still Upcoming, so a narrower start could hide urgent notices. Each device remembers the status button (`deadlineCalendar.finder.v1`), loaded after start-up, not the search text.
 - A contract just added or edited is never hidden: if the filter would hide it, `revealContract` in `App.tsx` switches back to All.
+- There is no "Showing ... / Show all" or "No contracts match" line (the owner asked for it to be removed, 2026-11-28); the counts on the status buttons say how many match.
+- Both lists show **10 contracts per page** (`PAGE_SIZE` and `usePages` in `components/Pager.tsx`) with page buttons 1 2 3 underneath, hidden when one page is enough. Changing the search or status goes back to page 1; adding or editing a contract (`jumpTo` in ContractsPane) and adding or editing a notice (`openGroup` in NoticesPane) show the page holding that contract; if the list shrinks, the page is kept in range.
 - The notice form has a "type to find" box (`#n-contract-find`, shown when there are two or more contracts) that narrows the contract drop-down and picks the first match. "Add notice" on a card and editing a notice clear it.
 
 ## Testing

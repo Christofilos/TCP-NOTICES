@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppState, Contract } from '../lib/types';
 import { byId, fmt, fmtWhen, live, liveC, matchesFinder, sortedContracts, status, todayStr, uid } from '../lib/rules';
 import Finder, { type FinderState } from './Finder';
+import Pager, { usePages } from './Pager';
 import { enterPresses, msgClass, runIfValid, type Msg } from './forms';
 
 const BLANK = { vessel: '', party: '', ref: '', operator: '', delivery: '', deliveryTime: '', redelivery: '', redeliveryTime: '' };
@@ -30,6 +31,11 @@ export default function ContractsPane(props: {
   const formRef = useRef<HTMLFormElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
   const vesselRef = useRef<HTMLInputElement>(null);
+
+  // Live contracts, then only those the search box and status buttons let through, 10 per page.
+  const pool = sortedContracts(state).filter(liveC);
+  const shown = pool.filter(function (c) { return matchesFinder(c, props.finder); });
+  const pg = usePages(shown, props.finder.q + '|' + props.finder.phase);
 
   // Stop editing if the contract disappears or is archived (here or on another device).
   useEffect(function () { if (editing && !liveC(byId(state, editing))) endEdit(); });
@@ -70,7 +76,7 @@ export default function ContractsPane(props: {
         if (operator) cur.operator = operator; else delete cur.operator;
       });
       setEditing(null); setF(BLANK); setMsg({ text: 'Changes saved.', good: true });
-      props.onContractSaved(id);
+      props.onContractSaved(id); pg.jumpTo(id);
       return;
     }
     const c: Contract = Object.assign({ id: uid() }, vals);
@@ -81,7 +87,7 @@ export default function ContractsPane(props: {
     setF(BLANK);
     setMsg({ text: 'Contract saved: ' + c.vessel + ' / ' + c.party + '. You can now add its notices on the Notices tab.', good: true });
     props.onContractAdded(c.id);
-    props.onContractSaved(c.id);
+    props.onContractSaved(c.id); pg.jumpTo(c.id);
   }
 
   function remove(c: Contract) {
@@ -101,10 +107,6 @@ export default function ContractsPane(props: {
     setArmed(null);
     setMsg({ text: 'Archived ' + c.vessel + ' / ' + c.party + ' and its notices. You can find them on the Archive tab.', good: true });
   }
-
-  // Live contracts, then only those the search box and status buttons let through.
-  const pool = sortedContracts(state).filter(liveC);
-  const shown = pool.filter(function (c) { return matchesFinder(c, props.finder); });
 
   return (
     <div id="pane-c" role="tabpanel" aria-labelledby="tab-c" hidden={props.hidden}>
@@ -135,11 +137,11 @@ export default function ContractsPane(props: {
           <small className={msgClass(msg)} id="c-msg" role="alert">{msg.text}</small>
         </form>
       </details>
-      <h3>Your contracts</h3>
-      {pool.length ? <Finder idp="c" pool={pool} shown={shown.length} finder={props.finder} setFinder={props.setFinder} /> : null}
+      <h3 id="c-list-top">Your contracts</h3>
+      {pool.length ? <Finder idp="c" pool={pool} finder={props.finder} setFinder={props.setFinder} /> : null}
       <div id="list">
         {!pool.length ? <p className="empty">{state.contracts.length ? 'All contracts are archived. You can restore them on the Archive tab.' : 'No contracts yet. Fill in the form above to add one.'}</p> : null}
-        {shown.map(function (c) {
+        {pg.slice.map(function (c) {
           const ns = state.notices.filter(function (n) { return n.cid === c.id && live(state, n); });
           const nArch = state.notices.filter(function (n) { return n.cid === c.id && n.archived; }).length;
           const attn = ns.filter(function (n) { return !n.done && status(n).soon; }).length;
@@ -186,6 +188,7 @@ export default function ContractsPane(props: {
           );
         })}
       </div>
+      <Pager idp="c" page={pg.page} pages={pg.pages} setPage={pg.setPage} label="Pages of contracts" topId="c-list-top" />
     </div>
   );
 }

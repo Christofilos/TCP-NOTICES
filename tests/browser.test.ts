@@ -571,10 +571,10 @@ function plusDays(n: number) {
   await addContract('MV Delta', 'Fleet Blue Sea', '', '', -10, 50);                             // active
   const cards = async () => (await S.locator('#list .ccard strong').allInnerTexts()).filter(t => /Fleet/.test(t)).map(t => t.split(' / ')[0]).sort().join(',');
   const pressed = async (sel: string) => (await S.getAttribute(sel, 'aria-pressed')) === 'true';
-  ok('list starts on All, with no "Showing" line', await pressed('#c-ph-all') && !(await S.isVisible('#c-count')));
+  ok('list starts on All', await pressed('#c-ph-all'));
   await S.fill('#c-find', 'fleet');
   ok('search narrows the list as you type', (await cards()) === 'MV Alpha,MV Bravo,MV Charlie,MV Delta' && (await S.locator('#list .ccard').count()) === 4, await cards());
-  ok('"Showing 4 of N contracts" with a Show all link', /Showing 4 of \d+ contracts/.test(await text(S, '#c-count')) && await S.isVisible('#c-showall'), await text(S, '#c-count'));
+  ok('no "Showing ... / Show all" line under the buttons (owner removed it)', (await S.locator('.fcount, #c-count, #c-showall').count()) === 0 && !/Showing|Show all/.test(await text(S, '.finder')));
   ok('status buttons count what the search found', /All\s*4/.test(await text(S, '#c-ph-all')) && /Active now\s*2/.test(await text(S, '#c-ph-active')) && /Upcoming\s*1/.test(await text(S, '#c-ph-upcoming')) && /Ended\s*1/.test(await text(S, '#c-ph-ended')));
   await S.fill('#c-find', 'fleet nordic');
   ok('several words must all match', (await cards()) === 'MV Alpha,MV Charlie', await cards());
@@ -590,9 +590,9 @@ function plusDays(n: number) {
   await S.click('#c-ph-active');
   ok('Active now: between delivery and redelivery', (await cards()) === 'MV Bravo,MV Delta');
   await S.fill('#c-find', 'zzzz');
-  ok('no match says so, with Show all', /No contracts match/.test(await text(S, '#c-count')) && (await S.locator('#list .ccard').count()) === 0);
-  await S.click('#c-showall');
-  ok('Show all clears the search and the status', (await S.inputValue('#c-find')) === '' && await pressed('#c-ph-all') && (await S.locator('#list .ccard').count()) >= 4);
+  ok('no match: empty list, the buttons show 0, no "No contracts match" line', (await S.locator('#list .ccard').count()) === 0 && /All\s*0/.test(await text(S, '#c-ph-all')) && !/No contracts match/.test(await text(S, '#pane-c')));
+  await S.fill('#c-find', ''); await S.click('#c-ph-all');
+  ok('clearing the search and pressing All shows contracts again', (await S.locator('#list .ccard').count()) >= 4);
   await S.fill('#c-find', 'fleet'); await S.press('#c-find', 'Escape');
   ok('Escape clears the search box', (await S.inputValue('#c-find')) === '');
 
@@ -648,6 +648,60 @@ function plusDays(n: number) {
   await S.click('#tab-c'); await S.fill('#c-find', 'fleet');
   ok('phone: no sideways scroll with the search strip', await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await S.fill('#c-find', '');
+
+  /* ---------- 10 contracts per page, page buttons 1 2 3 (2026-11-28) ---------- */
+  console.log('pages');
+  // Replace the team data with 23 contracts (delivery dates in order) and one notice each.
+  const many: any = { contracts: [], notices: [] };
+  for (let i = 1; i <= 23; i++) {
+    const nn = String(i).padStart(2, '0');
+    many.contracts.push({ id: 'pg' + nn, ref: 'PG-' + nn, vessel: 'MV Page ' + nn, party: 'Pager Ltd', delivery: plusDays(-300 + i * 20), redelivery: plusDays(400 + i) });
+    many.notices.push({ id: 'pgn' + nn, cid: 'pg' + nn, title: 'Hire ' + nn, type: 'contract', date: plusDays(100 + i), done: false, rems: [{ days: 1, to: [] }] });
+  }
+  await S.evaluate(async (st) => {
+    await fetch('/api/state', { method: 'PUT', headers: { 'x-app-password': 'test-pass', 'Content-Type': 'application/json' }, body: JSON.stringify({ state: st, baseRev: 0, force: true }) });
+  }, many);
+  await S.setViewportSize({ width: 1200, height: 1000 });
+  await S.reload(); await S.waitForSelector('#tab-c'); await S.click('#c-ph-all');
+  const pageNames = async (sel: string) => (await S.locator(sel).allInnerTexts()).map(t => t.replace(/^MV Page (\d+).*$/s, '$1')).join(',');
+  const curPage = async (idp: string) => (await S.locator('#' + idp + '-pages button[aria-current="page"]').innerText().catch(() => ''));
+  ok('10 contracts on the first page', (await S.locator('#list .ccard').count()) === 10 && (await pageNames('#list .ccard strong')) === '01,02,03,04,05,06,07,08,09,10', await pageNames('#list .ccard strong'));
+  ok('page buttons 1 2 3, on page 1', (await S.locator('#c-pages button').allInnerTexts()).join(' ') === '1 2 3' && (await curPage('c')) === '1');
+  await S.click('#c-pages button:has-text("3")');
+  ok('page 3 shows the last 3 contracts', (await pageNames('#list .ccard strong')) === '21,22,23' && (await curPage('c')) === '3');
+  await S.click('#c-pages button:has-text("2")');
+  ok('page 2 shows contracts 11 to 20', (await pageNames('#list .ccard strong')) === '11,12,13,14,15,16,17,18,19,20');
+  await S.fill('#c-find', 'page 2');
+  ok('a search goes back to page 1, no page buttons when it fits', (await pageNames('#list .ccard strong')) === '02,12,20,21,22,23' && (await S.locator('#c-pages').count()) === 0, await pageNames('#list .ccard strong'));
+  await S.fill('#c-find', '');
+  ok('clearing the search shows page 1 again', (await curPage('c')) === '1' && (await S.locator('#list .ccard').count()) === 10);
+  await S.click('#c-pages button:has-text("3")');
+  await S.click('#c-ph-active');
+  ok('changing the status button goes back to page 1', (await S.locator('#c-pages').count()) === 0 || (await curPage('c')) === '1');
+  await S.click('#c-ph-all');
+  // a new contract that sorts last appears on its page
+  await S.click('#c-sum');
+  await S.fill('#c-vessel', 'MV Page 99'); await S.fill('#c-party', 'Pager Ltd'); await S.fill('#c-del', plusDays(900)); await S.fill('#c-red', plusDays(1200));
+  await S.click('#c-submit'); await saved(S);
+  ok('a contract you add is shown on its page (page 3)', (await curPage('c')) === '3' && /MV Page 99/.test(await text(S, '#list')), await curPage('c'));
+  // archiving everything on page 3 moves back to page 2
+  for (const v of ['MV Page 21', 'MV Page 22', 'MV Page 23', 'MV Page 99']) {
+    await S.locator('#list .ccard').filter({ hasText: v }).locator('button:has-text("Archive contract")').click(); await saved(S);
+  }
+  ok('when the last page empties, page 2 is shown', (await curPage('c')) === '2' && (await S.locator('#list .ccard').count()) === 10 && (await S.locator('#c-pages button').count()) === 2);
+  // the Notices tab has its own pages
+  await S.click('#tab-n');
+  ok('Notices tab: 10 contracts per page with page buttons 1 2', (await S.locator('#nlist details.ngroup').count()) === 10 && (await S.locator('#n-pages button').allInnerTexts()).join(' ') === '1 2');
+  await S.click('#n-pages button:has-text("2")');
+  ok('Notices tab page 2 shows contracts 11 to 20', (await pageNames('#nlist details.ngroup > summary strong')) === '11,12,13,14,15,16,17,18,19,20');
+  // adding a notice to a contract on page 1 while on page 2 shows its group
+  await S.click('#tab-c'); await S.click('#c-pages button:has-text("1")');
+  await S.locator('#list .ccard').filter({ hasText: 'MV Page 03' }).locator('button:has-text("Add notice")').click();
+  await S.selectOption('#n-what', ''); await S.fill('#n-title', 'Paged notice'); await S.fill('#n-date', plusDays(50));
+  await S.click('#n-submit'); await saved(S);
+  ok('after adding a notice its contract\'s page is shown, opened', (await curPage('n')) === '1' && await S.locator('#nlist li').filter({ hasText: 'Paged notice' }).isVisible());
+  await S.setViewportSize({ width: 390, height: 900 });
+  ok('phone: no sideways scroll with the page buttons', await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
   console.log('phone');
   const P = await device(undefined, 390);

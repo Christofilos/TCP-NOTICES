@@ -2,7 +2,8 @@
 /*
  * Search box and status buttons above a contract list (owner's request, 2026-11-28).
  * The Contracts and Notices tabs each show one, sharing the same setting (held in App.tsx),
- * so a search made on one tab still applies on the other.
+ * so a search made on one tab still applies on the other. The counts on the buttons show how
+ * many contracts match (the owner asked for no separate "Showing ... / Show all" line, 2026-11-28).
  */
 import type { Contract } from '../lib/types';
 import { matchesSearch, phaseOf, type PhaseFilter } from '../lib/rules';
@@ -14,7 +15,6 @@ const PHASES: [PhaseFilter, string][] = [['all', 'All'], ['active', 'Active now'
 export default function Finder(props: {
   idp: string;                 // id prefix, 'c' or 'n', so both copies have their own element ids
   pool: Contract[];            // the contracts this list could show
-  shown: number;               // how many it shows now
   finder: FinderState;
   setFinder: (f: FinderState) => void;
 }) {
@@ -23,8 +23,6 @@ export default function Finder(props: {
   const count = function (p: PhaseFilter) {
     return p === 'all' ? searched.length : searched.filter(function (c) { return phaseOf(c) === p; }).length;
   };
-  const filtered = !!finder.q.trim() || finder.phase !== 'all';
-  const noun = pool.length === 1 ? ' contract' : ' contracts';
 
   return (
     <div className="finder" role="search" aria-label="Find a contract">
@@ -43,12 +41,6 @@ export default function Finder(props: {
           );
         })}
       </div>
-      {filtered ? (
-        <small className="hint fcount" id={props.idp + '-count'} role="status">
-          {props.shown ? 'Showing ' + props.shown + ' of ' + pool.length + noun + '. ' : 'No contracts match. '}
-          <button type="button" className="linkbtn" id={props.idp + '-showall'} onClick={function () { props.setFinder({ q: '', phase: 'all' }); }}>Show all</button>
-        </small>
-      ) : null}
     </div>
   );
 }

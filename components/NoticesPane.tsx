@@ -10,6 +10,7 @@ import {
 } from '../lib/rules';
 import { enterPresses, msgClass, runIfValid, type Msg } from './forms';
 import Finder, { type FinderState } from './Finder';
+import Pager, { usePages } from './Pager';
 
 type Fields = {
   what: string; from: HeelFrom; title: string; days: number[]; date: string; time: string; notes: string;
@@ -90,7 +91,8 @@ export default function NoticesPane(props: {
     if (editing && !state.notices.some(function (x) { return x.id === editing && live(state, x); })) endEdit();
   });
 
-  function openGroup(id: string) { setOpenN(function (o) { return Object.assign({}, o, { [id]: true }); }); }
+  // Opens a contract's notices and shows the page it is on (10 contracts per page).
+  function openGroup(id: string) { setOpenN(function (o) { return Object.assign({}, o, { [id]: true }); }); pg.jumpTo(id); }
 
   function applyWhat(what: string) {
     setF(function (o) {
@@ -231,6 +233,7 @@ export default function NoticesPane(props: {
     return state.notices.some(function (n) { return n.cid === c.id && live(state, n); });
   });
   const groupShown = groupPool.filter(function (c) { return matchesFinder(c, props.finder); });
+  const pg = usePages(groupShown, props.finder.q + '|' + props.finder.phase);
 
   return (
     <div id="pane-n" role="tabpanel" aria-labelledby="tab-n" hidden={props.hidden}>
@@ -331,11 +334,11 @@ export default function NoticesPane(props: {
           <small className={msgClass(msg)} id="n-msg" role="alert">{msg.text}</small>
         </form>
       </details>
-      <h3>Your notices, by contract</h3>
-      {groupPool.length ? <Finder idp="n" pool={groupPool} shown={groupShown.length} finder={props.finder} setFinder={props.setFinder} /> : null}
+      <h3 id="n-list-top">Your notices, by contract</h3>
+      {groupPool.length ? <Finder idp="n" pool={groupPool} finder={props.finder} setFinder={props.setFinder} /> : null}
       <div id="nlist">
         {!state.notices.filter(function (n) { return live(state, n); }).length ? <p className="empty">{state.notices.length ? 'No active notices. Archived notices are on the Archive tab.' : 'No notices yet. Use the form above to add one.'}</p> : null}
-        {groupShown.map(function (c) {
+        {pg.slice.map(function (c) {
           const ns = state.notices.filter(function (n) { return n.cid === c.id && live(state, n); })
             .sort(function (a, b) { return (Number(a.done) - Number(b.done)) || a.date.localeCompare(b.date); });
           if (!ns.length) return null;
@@ -359,6 +362,7 @@ export default function NoticesPane(props: {
           );
         })}
       </div>
+      <Pager idp="n" page={pg.page} pages={pg.pages} setPage={pg.setPage} label="Pages of contracts with notices" topId="n-list-top" />
     </div>
   );
 }
