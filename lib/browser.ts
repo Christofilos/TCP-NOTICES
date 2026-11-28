@@ -16,7 +16,8 @@ export const KEYS = {
   old: 'deadlineCalendar.items.v1',
   seen: 'deadlineCalendar.alerted.v1',
   cloud: 'deadlineCalendar.cloud.v1',
-  imported: 'deadlineCalendar.imported.v1'
+  imported: 'deadlineCalendar.imported.v1',
+  finder: 'deadlineCalendar.finder.v1'   // the status button last chosen above the contract lists
 };
 
 export function read<T>(k: string, fallback: T): T {

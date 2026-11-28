@@ -135,6 +135,9 @@ function plusDays(n: number) {
   await A.selectOption('#n-from', 'date');
   ok('heel with a specific date shows date box', await A.isVisible('#n-date'));
   ok('heel with a specific date hides day picker', !(await A.isVisible('#n-days-wrap')));
+  await A.selectOption('#n-what', 'Delivery notice');
+  ok('one ticked period of 10 reads "10 days selected"', /^10 days selected$/.test((await text(A, '#n-days-sum')).trim()), await text(A, '#n-days-sum'));
+  await A.selectOption('#n-what', 'Heel nomination'); await A.selectOption('#n-from', 'date');
   ok('there is no Type field', (await A.locator('#n-type').count()) === 0);
   const soon = plusDays(2);
   await A.fill('#n-date', soon);
@@ -551,6 +554,100 @@ function plusDays(n: number) {
   await addFromCard();
   ok('Count from goes back to the redelivery date', await freshForm() && (await H.inputValue('#n-from')) === 'redelivery');
   ok('the contract is chosen for you', /MV Heel/.test(await H.evaluate(() => (document.getElementById('n-contract') as HTMLSelectElement).selectedOptions[0].textContent || '')));
+
+  /* ---------- Finding contracts: search box, status buttons, contract picker (2026-11-28) ---------- */
+  console.log('finding contracts');
+  const S = await device();
+  await signIn(S);
+  async function addContract(vessel: string, party: string, ref: string, op: string, d: number, r: number) {
+    if (!(await S.isVisible('#c-vessel'))) await S.click('#c-sum');
+    await S.fill('#c-vessel', vessel); await S.fill('#c-party', party); await S.fill('#c-ref', ref); await S.fill('#c-operator', op);
+    await S.fill('#c-del', plusDays(d)); await S.fill('#c-red', plusDays(r));
+    await S.click('#c-submit'); await saved(S);
+  }
+  await addContract('MV Alpha', 'Fleet Nordic Bulk', 'TC-2025-001', 'Maria Fleet', -400, -100);   // ended
+  await addContract('MV Bravo', 'Fleet Ocean Trade', 'TC-2026-014', '', -30, 200);              // active
+  await addContract('MV Charlie', 'Fleet Nordic Tankers', '', 'John Fleet', 40, 400);           // upcoming
+  await addContract('MV Delta', 'Fleet Blue Sea', '', '', -10, 50);                             // active
+  const cards = async () => (await S.locator('#list .ccard strong').allInnerTexts()).filter(t => /Fleet/.test(t)).map(t => t.split(' / ')[0]).sort().join(',');
+  const pressed = async (sel: string) => (await S.getAttribute(sel, 'aria-pressed')) === 'true';
+  ok('list starts on All, with no "Showing" line', await pressed('#c-ph-all') && !(await S.isVisible('#c-count')));
+  await S.fill('#c-find', 'fleet');
+  ok('search narrows the list as you type', (await cards()) === 'MV Alpha,MV Bravo,MV Charlie,MV Delta' && (await S.locator('#list .ccard').count()) === 4, await cards());
+  ok('"Showing 4 of N contracts" with a Show all link', /Showing 4 of \d+ contracts/.test(await text(S, '#c-count')) && await S.isVisible('#c-showall'), await text(S, '#c-count'));
+  ok('status buttons count what the search found', /All\s*4/.test(await text(S, '#c-ph-all')) && /Active now\s*2/.test(await text(S, '#c-ph-active')) && /Upcoming\s*1/.test(await text(S, '#c-ph-upcoming')) && /Ended\s*1/.test(await text(S, '#c-ph-ended')));
+  await S.fill('#c-find', 'fleet nordic');
+  ok('several words must all match', (await cards()) === 'MV Alpha,MV Charlie', await cards());
+  await S.fill('#c-find', 'tc-2026-014');
+  ok('finds a contract by its reference, any case', (await S.locator('#list .ccard').count()) === 1 && (await cards()) === 'MV Bravo');
+  await S.fill('#c-find', 'john fleet');
+  ok('finds a contract by its operator', (await cards()) === 'MV Charlie', await cards());
+  await S.fill('#c-find', 'fleet');
+  await S.click('#c-ph-upcoming');
+  ok('Upcoming: delivery still to come', (await cards()) === 'MV Charlie' && await pressed('#c-ph-upcoming'));
+  await S.click('#c-ph-ended');
+  ok('Ended: redelivery has passed', (await cards()) === 'MV Alpha');
+  await S.click('#c-ph-active');
+  ok('Active now: between delivery and redelivery', (await cards()) === 'MV Bravo,MV Delta');
+  await S.fill('#c-find', 'zzzz');
+  ok('no match says so, with Show all', /No contracts match/.test(await text(S, '#c-count')) && (await S.locator('#list .ccard').count()) === 0);
+  await S.click('#c-showall');
+  ok('Show all clears the search and the status', (await S.inputValue('#c-find')) === '' && await pressed('#c-ph-all') && (await S.locator('#list .ccard').count()) >= 4);
+  await S.fill('#c-find', 'fleet'); await S.press('#c-find', 'Escape');
+  ok('Escape clears the search box', (await S.inputValue('#c-find')) === '');
+
+  // shared with the Notices tab
+  for (const v of ['MV Bravo', 'MV Charlie']) {
+    await S.click('#tab-c');
+    await S.locator('#list .ccard').filter({ hasText: v }).locator('button:has-text("Add notice")').click();
+    await S.selectOption('#n-what', ''); await S.fill('#n-title', 'Hire ' + v); await S.fill('#n-date', plusDays(60));
+    await S.click('#n-submit'); await saved(S);
+  }
+  await S.click('#tab-c'); await S.fill('#c-find', 'fleet'); await S.click('#c-ph-active');
+  await S.click('#tab-n');
+  const groups = async () => (await S.locator('#nlist details.ngroup > summary strong').allInnerTexts()).map(t => t.split(' / ')[0]).sort().join(',');
+  ok('the Notices tab uses the same search and status', (await S.inputValue('#n-find')) === 'fleet' && await pressed('#n-ph-active') && (await groups()) === 'MV Bravo', await groups());
+  await S.click('#n-ph-all');
+  ok('the Notices tab lists only contracts that have notices', (await groups()) === 'MV Bravo,MV Charlie', await groups());
+  await S.click('#tab-c');
+  ok('a choice made on the Notices tab shows on the Contracts tab', await pressed('#c-ph-all'));
+
+  // remembered per device: the status button, not the search text
+  await S.click('#c-ph-ended'); await S.fill('#c-find', 'alpha');
+  await S.reload(); await S.waitForSelector('#tab-c');
+  ok('the status button is remembered after a reload, the search is not', await pressed('#c-ph-ended') && (await S.inputValue('#c-find')) === '');
+
+  // a contract you add or edit is never hidden by the filter
+  await addContract('MV Echo', 'Fleet New Charter', '', '', 90, 500);   // upcoming, while "Ended" is chosen
+  ok('adding a contract the filter would hide switches back to All', await pressed('#c-ph-all') && /MV Echo/.test(await text(S, '#list')));
+  await S.click('#c-ph-active');
+  await S.locator('#list .ccard').filter({ hasText: 'MV Delta' }).locator('button:has-text("Edit contract")').click();
+  await S.fill('#c-del', plusDays(20)); await S.fill('#c-red', plusDays(80));   // now upcoming
+  await S.click('#c-submit'); await saved(S);
+  ok('editing a contract out of the filter also switches back to All', await pressed('#c-ph-all') && /MV Delta/.test(await text(S, '#list')));
+
+  // "type to find" in the notice form
+  await S.click('#tab-n');
+  if (!(await S.isVisible('#n-contract-find'))) await S.click('#ndetails summary');
+  await S.fill('#n-contract-find', 'charlie');
+  const pickedText = async () => S.evaluate(() => (document.getElementById('n-contract') as HTMLSelectElement).selectedOptions[0].textContent || '');
+  ok('typing picks the matching contract', /MV Charlie/.test(await pickedText()) && (await S.locator('#n-contract option').count()) === 1 && /1 contract matches/.test(await text(S, '#n-contract-found')), await pickedText());
+  await S.fill('#n-contract-find', 'fleet nordic');
+  ok('several matches stay listed, the chosen one kept', (await S.locator('#n-contract option').count()) === 2 && /MV Charlie/.test(await pickedText()));
+  await S.fill('#n-contract-find', 'zzzz');
+  ok('no match lists every contract again', /No contract matches/.test(await text(S, '#n-contract-found')) && (await S.locator('#n-contract option').count()) > 4);
+  await S.fill('#n-contract-find', 'bravo');
+  await S.selectOption('#n-what', ''); await S.fill('#n-title', 'Found by typing'); await S.fill('#n-date', plusDays(70));
+  await S.click('#n-submit'); await saved(S);
+  const bravoId = stored().state.contracts.find((c: any) => c.vessel === 'MV Bravo').id;
+  ok('a notice added after typing goes on that contract', stored().state.notices.some((n: any) => n.title === 'Found by typing' && n.cid === bravoId));
+  await S.click('#tab-c'); await S.click('#c-ph-all');
+  await S.locator('#list .ccard').filter({ hasText: 'MV Delta' }).locator('button:has-text("Add notice")').click();
+  ok('Add notice on a card clears the finder and picks that contract', (await S.inputValue('#n-contract-find')) === '' && /MV Delta/.test(await pickedText()));
+  await S.setViewportSize({ width: 390, height: 900 });
+  await S.click('#tab-c'); await S.fill('#c-find', 'fleet');
+  ok('phone: no sideways scroll with the search strip', await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await S.fill('#c-find', '');
 
   console.log('phone');
   const P = await device(undefined, 390);

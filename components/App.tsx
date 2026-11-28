@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppState } from '../lib/types';
-import { byId, live, remindsOf, status, todayStr, daysUntil } from '../lib/rules';
+import { byId, live, matchesFinder, remindsOf, status, todayStr, daysUntil, type PhaseFilter } from '../lib/rules';
 import {
   KEYS, api, apiProblem, importPlan, legacyData, read, rememberPassword, savedPassword, write
 } from '../lib/browser';
@@ -20,6 +20,7 @@ import NoticesPane, { type NoticeRequest } from './NoticesPane';
 import EmailPanel from './EmailPanel';
 import ArchivePane, { archiveCount } from './ArchivePane';
 import { msgClass, type Msg } from './forms';
+import type { FinderState } from './Finder';
 
 const EMPTY: AppState = { contracts: [], notices: [] };
 const SAVE_PAUSE_MS = 500;
@@ -48,6 +49,25 @@ export default function App() {
   const [noticeReq, setNoticeReq] = useState<NoticeRequest | null>(null);
   const [contractReq, setContractReq] = useState<{ cid: string; seq: number } | null>(null);
   const [notifText, setNotifText] = useState('Turn on desktop alerts');
+  // Search box and status buttons above the contract lists, shared by the Contracts and Notices tabs.
+  // Each device remembers the status button, not the search text. It starts on "All": delivery
+  // notices fall due while a contract is still "Upcoming", so a narrower start could hide them.
+  const [finder, setFinderState] = useState<FinderState>({ q: '', phase: 'all' });
+  useEffect(function () {
+    const saved = read<{ phase?: string } | null>(KEYS.finder, null);
+    if (saved && saved.phase && ['active', 'upcoming', 'ended'].indexOf(saved.phase) !== -1) {
+      setFinderState({ q: '', phase: saved.phase as PhaseFilter });
+    }
+  }, []);
+  function setFinder(f: FinderState) {
+    setFinderState(f);
+    write(KEYS.finder, { phase: f.phase });
+  }
+  /* A contract just added or edited must never vanish: if the filter would hide it, show everything. */
+  function revealContract(cid: string) {
+    const c = byId(dataRef.current, cid);
+    if (c && !matchesFinder(c, finder)) setFinder({ q: '', phase: 'all' });
+  }
   const [xlMsg, setXlMsg] = useState('');
 
   const pwRef = useRef('');
@@ -362,8 +382,10 @@ export default function App() {
           <ContractsPane state={data} hidden={tab !== 'c'} change={change}
             onAddNotice={function (cid) { setTab('n'); setNoticeReq({ kind: 'add', cid: cid, seq: Date.now() }); }}
             onContractAdded={function (cid) { setNoticeReq({ kind: 'select', cid: cid, seq: Date.now() }); }}
-            onEditNotice={openNotice} editRequest={contractReq} />
-          <NoticesPane state={data} hidden={tab !== 'n'} selected={pick.date} selectedSeq={pick.seq} change={change} request={noticeReq} />
+            onEditNotice={openNotice} editRequest={contractReq}
+            finder={finder} setFinder={setFinder} onContractSaved={revealContract} />
+          <NoticesPane state={data} hidden={tab !== 'n'} selected={pick.date} selectedSeq={pick.seq} change={change} request={noticeReq}
+            finder={finder} setFinder={setFinder} />
           <ArchivePane state={data} hidden={tab !== 'a'} change={change} />
           <button className="ghost" id="notif" type="button" style={{ marginTop: 12 }} onClick={askNotify}>{notifText}</button>
         </aside>

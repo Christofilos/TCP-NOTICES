@@ -35,6 +35,7 @@ components/
   ContractsPane.tsx         Contracts tab (form and cards)
   NoticesPane.tsx           Notices tab ("What is due?", reminders, comments, list by contract)
   ArchivePane.tsx           Archive tab (archived contracts and notices: restore, delete for good)
+  Finder.tsx                Search box and status buttons above the contract lists
   EmailPanel.tsx            Test email, preview, send now, sent list, sign out
   forms.ts                  runIfValid, enterPresses
 lib/
@@ -107,6 +108,7 @@ Browser keys (`localStorage`):
 - `deadlineCalendar.cloud.v1`: `{ pw }`, the team password, so you stay signed in. Sign out clears it.
 - `deadlineCalendar.alerted.v1`: which desktop notifications were already shown.
 - `deadlineCalendar.imported.v1`: set once this browser's old data was imported, or the person chose "Don't ask again here".
+- `deadlineCalendar.finder.v1`: `{ phase }`, the status button last chosen above the contract lists. The search text is not kept.
 - `deadlineCalendar.v2` and `deadlineCalendar.items.v1`: written by the **old** single-file page. Read only, for the import offer. The flat `items.v1` list is migrated into a contract called "Unassigned", as before.
 
 ## Saving and two people at once
@@ -123,6 +125,16 @@ In the notice lists, teal means shipping notice and purple means contract obliga
 There is no Type field in the notice form (owner's request, 2026-11-08): new notices get their type from "What is due?" via `typeFor()` (delivery and redelivery notices are `shipping`; heel nomination, option period lifting and Other are `contract`), and editing keeps the existing type. "Heel nomination" has a "Count from" choice (owner's request, 2026-11-28, `HEEL` and `heelPreset()` in `lib/rules.ts`): the redelivery date or the delivery date, counted back by the ticked notice periods like the delivery and redelivery notices (one notice per tick, titled "Heel nomination (N days)", taking the contract date's time), or a specific typed date. No heel period is ticked in advance (rule 8). Editing a heel nomination edits its date directly. "Option period lifting" takes a typed date; it is not calculated from the contract because its period is a contract term we must not invent (rule 8).
 
 Notice lists are deliberately compact (on/off switch, name, date and status, one reminders line, comments clamped to three lines, email links only when due). The switch track uses a neutral colour, not teal or purple. On the Notices tab each contract is a `details.contract.ngroup` drop-down, closed by default; `openN` keeps it open across redraws (not reloads) and adding or editing opens it, so tests must open a group before clicking inside it. On the Contracts tab each card has a `details.lineset` drop-down of `li.line` rows (classes `l-ship`/`l-con`, not `shipping`/`contract`, which style other things); clicking a name opens the notice. Every active line's status is red (owner's request, 2026-11-08), not only notices inside their reminder window; switched-off lines show a grey "Off". The Archive notice button shows only while editing a notice; Archive contract is on each card. The HTML element ids from the old page (`c-vessel`, `n-what`, `cl-msg` and so on) were kept on purpose; the tests use them.
+
+## Finding contracts
+
+Owner's request, 2026-11-28 (`components/Finder.tsx`, `phaseOf`/`matchesSearch`/`matchesFinder` in `lib/rules.ts`):
+
+- The Contracts and Notices tabs each show a search box and the status buttons **All / Active now / Upcoming / Ended** above their list. Both copies share one setting held in `App.tsx`, so a search made on one tab applies on the other. Every typed word must appear (any case) in the vessel, counterparty, reference or operator.
+- Upcoming = delivery still to come, Ended = redelivery has passed, Active now = in between. A contract without dates counts as Active now.
+- The list starts on **All**, deliberately: delivery notices fall due while a contract is still Upcoming, so a narrower start could hide urgent notices. Each device remembers the status button (`deadlineCalendar.finder.v1`), loaded after start-up, not the search text.
+- A contract just added or edited is never hidden: if the filter would hide it, `revealContract` in `App.tsx` switches back to All.
+- The notice form has a "type to find" box (`#n-contract-find`, shown when there are two or more contracts) that narrows the contract drop-down and picks the first match. "Add notice" on a card and editing a notice clear it.
 
 ## Testing
 

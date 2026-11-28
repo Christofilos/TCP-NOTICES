@@ -44,6 +44,31 @@ export function sortedContracts(state: AppState): Contract[] {
   return state.contracts.slice().sort(function (a, b) { return (a.delivery || '').localeCompare(b.delivery || ''); });
 }
 
+/*
+ * Finding contracts (owner's request, 2026-11-28): a search box and status buttons above the
+ * contract lists, and a "type to find" box in the notice form.
+ * Phase: upcoming = delivery still to come, ended = redelivery has passed, active = in between.
+ * A contract without dates counts as active, so it is never hidden by "Active now".
+ */
+export type Phase = 'active' | 'upcoming' | 'ended';
+export type PhaseFilter = Phase | 'all';
+export function phaseOf(c: Contract, today?: string): Phase {
+  const t = today || todayStr();
+  if (c.delivery && t < c.delivery) return 'upcoming';
+  if (c.redelivery && t > c.redelivery) return 'ended';
+  return 'active';
+}
+/* Every word typed must appear in the vessel, counterparty, reference or operator (any case). */
+export function matchesSearch(c: Contract, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = [c.vessel, c.party, c.ref, c.operator].filter(Boolean).join(' ').toLowerCase();
+  return words.every(function (w) { return hay.indexOf(w) !== -1; });
+}
+export function matchesFinder(c: Contract, f: { q: string; phase: PhaseFilter }, today?: string): boolean {
+  return matchesSearch(c, f.q) && (f.phase === 'all' || phaseOf(c, today) === f.phase);
+}
+
 /* Older notices may have `remind` (one number) or `reminds` (numbers) instead of `rems`. */
 export function remindsOf(n: Notice): number[] {
   if (n.rems && n.rems.length) return n.rems.map(function (r) { return r.days; });
