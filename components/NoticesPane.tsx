@@ -264,7 +264,7 @@ export default function NoticesPane(props: {
               <option value="Delivery notice">Delivery notice</option>
               <option value="Redelivery notice">Redelivery notice</option>
               <option value="Heel nomination">Heel nomination</option>
-              <option value="Option period lifting">Option period lifting</option>
+              <option value="Hire Option Period">Hire Option Period</option>
               <option value="">Other (type your own)</option>
             </select>
           </label>

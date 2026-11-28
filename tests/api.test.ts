@@ -5,6 +5,7 @@
 import * as fakes from './fakes';
 import * as L from '../lib/server/core';
 import * as H from '../lib/server/handlers';
+import { calKind } from '../lib/rules';
 
 let pass = 0, fail = 0;
 function check(name: string, cond: unknown) { if (cond) { pass++; console.log('  ok  ' + name); } else { fail++; console.log('  FAIL ' + name); } }
@@ -166,6 +167,12 @@ const PW = { 'x-app-password': 'correct horse' };
   fakes.mode.brevo = 'ok';
   r = await call(H.cron, { headers: { authorization: 'Bearer cronsecret' } });
   check('failed reminder is retried next run', r.json.sent === 1);
+
+  console.log('calendar colours');
+  const k = (t: string) => calKind({ id: 'x', cid: 'c', title: t, type: 'contract', date: '2026-12-01', done: false });
+  check('Hire Option Period is orange', k('Hire Option Period') === 'ol');
+  check('older notices still called "Option period lifting" stay orange', k('Option period lifting') === 'ol');
+  check('a hire payment is still an "other" notice', k('Hire payment') === 'ot');
 
   console.log('route table');
   check('route table lists every endpoint', Object.keys(H.routes).sort().join() === '/api/cron/send-reminders,/api/ping,/api/reminders,/api/state,/api/status,/api/test-email');

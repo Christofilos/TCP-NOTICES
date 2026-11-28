@@ -363,7 +363,8 @@ function plusDays(n: number) {
   await F.selectOption('#n-what', 'Heel nomination'); await F.selectOption('#n-from', 'date'); await F.fill('#n-date', dHeel); await F.fill('#n-notes', 'Heel note\nsecond line');
   await F.click('#n-submit'); await saved(F);
   ok('comments box cleared after adding', (await F.inputValue('#n-notes')) === '');
-  await F.selectOption('#n-what', 'Option period lifting');
+  await F.selectOption('#n-what', 'Hire Option Period');
+  ok('the choice is called Hire Option Period', (await F.locator('#n-what option[value="Hire Option Period"]').innerText()) === 'Hire Option Period' && (await F.locator('#n-what option', { hasText: 'Option period lifting' }).count()) === 0);
   ok('option lifting asks for a date, not notice periods', await F.isVisible('#n-date') && !(await F.isVisible('#n-days-wrap')));
   await F.fill('#n-date', dOpt); await F.fill('#n-notes', 'Declare option'); await F.click('#n-submit'); await saved(F);
   await F.selectOption('#n-what', ''); await F.fill('#n-title', 'Hire payment F'); await F.fill('#n-date', dHire);
@@ -371,8 +372,8 @@ function plusDays(n: number) {
   let fn = stored().state.notices.filter((n: any) => n.cid === fcid);
   const fget = (t: string) => fn.find((n: any) => n.title === t);
   ok('four notices on the new contract', fn.length === 4, fn.map((n: any) => n.title).join(' | '));
-  ok('types set automatically', fget('Delivery notice (10 days)').type === 'shipping' && fget('Heel nomination').type === 'contract' && fget('Option period lifting').type === 'contract' && fget('Hire payment F').type === 'contract');
-  ok('comments saved', fget('Heel nomination').notes === 'Heel note\nsecond line' && fget('Option period lifting').notes === 'Declare option' && fget('Hire payment F').notes === undefined);
+  ok('types set automatically', fget('Delivery notice (10 days)').type === 'shipping' && fget('Heel nomination').type === 'contract' && fget('Hire Option Period').type === 'contract' && fget('Hire payment F').type === 'contract');
+  ok('comments saved', fget('Heel nomination').notes === 'Heel note\nsecond line' && fget('Hire Option Period').notes === 'Declare option' && fget('Hire payment F').notes === undefined);
   ok('comment shown under the notice', /Heel note/.test(await F.locator('#nlist li').filter({ hasText: 'Heel nomination' }).locator('small.notes').innerText()));
   ok('group opens by itself after adding', await F.locator('#nlist li').filter({ hasText: 'Hire payment F' }).isVisible());
   const fItems = F.locator('#nlist details.ngroup').filter({ hasText: 'MV Feature' }).locator('li.item');
@@ -387,12 +388,12 @@ function plusDays(n: number) {
   await gotoMonth(F, dHeel);
   ok('heel nomination in blue', await chipOn(F, dHeel, 'Heel nomination - MV Feature').getAttribute('class').then(c => /\bhn\b/.test(c || '')));
   await gotoMonth(F, dOpt);
-  ok('option lifting in orange', await chipOn(F, dOpt, 'Option period lifting - MV Feature').getAttribute('class').then(c => /\bol\b/.test(c || '')));
+  ok('option lifting in orange', await chipOn(F, dOpt, 'Hire Option Period - MV Feature').getAttribute('class').then(c => /\bol\b/.test(c || '')));
   await gotoMonth(F, dHire);
   ok('other notices are on the calendar in purple', await chipOn(F, dHire, 'Hire payment F - MV Feature').getAttribute('class').then(c => /\bot\b/.test(c || '')).catch(() => false));
   await gotoMonth(F, dDel);
   ok('delivery date still grey', await chipOn(F, dDel, 'Delivery: MV Feature').getAttribute('class').then(c => /\bleg\b/.test(c || '')));
-  ok('legend lists the new colours', /Delivery \/ redelivery notice[\s\S]*Heel nomination[\s\S]*Option lifting[\s\S]*Other notice/.test(await text(F, '.legend')));
+  ok('legend lists the new colours', /Delivery \/ redelivery notice[\s\S]*Heel nomination[\s\S]*Hire Option Period[\s\S]*Other notice/.test(await text(F, '.legend')));
   const legStyle = await F.evaluate(() => ['--dn', '--hn', '--ol', '--ot'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()));
   ok('the four colours are set and different', legStyle.every(x => x) && new Set(legStyle).size === 4, legStyle.join(' '));
 
@@ -435,25 +436,25 @@ function plusDays(n: number) {
   const lineColours = await fcard.locator('li.line').evaluateAll(ls => ls.map(l => [l.querySelector('.lname')!.textContent, getComputedStyle(l.querySelector('.lstat')!).color]));
   const red = await F.evaluate(() => { const e = document.createElement('span'); e.style.color = 'var(--warn)'; document.body.appendChild(e); const c = getComputedStyle(e).color; e.remove(); return c; });
   ok('every active notice status is red under the contract, including heel nomination and option lifting', lineColours.length === 4 && lineColours.every(l => l[1] === red), JSON.stringify(lineColours));
-  await fcard.locator('button.lname', { hasText: 'Option period lifting' }).click();
-  ok('clicking a line opens that notice', await F.isVisible('#pane-n') && (await F.inputValue('#n-title')) === 'Option period lifting');
+  await fcard.locator('button.lname', { hasText: 'Hire Option Period' }).click();
+  ok('clicking a line opens that notice', await F.isVisible('#pane-n') && (await F.inputValue('#n-title')) === 'Hire Option Period');
 
   // archive a notice from the edit form
   ok('archive button shown only while editing', await F.isVisible('#n-archive'));
   await F.click('#n-archive'); await saved(F);
   fn = stored().state.notices.filter((n: any) => n.cid === fcid);
-  ok('archiving saves the flag and date', fget('Option period lifting').archived === true && /^\d{4}-\d{2}-\d{2}$/.test(fget('Option period lifting').archivedAt));
-  ok('archived notice leaves the list and the form closes', (await F.locator('#nlist li').filter({ hasText: 'Option period lifting' }).count()) === 0 && (await text(F, '#n-sum')) === 'Add a notice' && !(await F.isVisible('#n-archive')));
+  ok('archiving saves the flag and date', fget('Hire Option Period').archived === true && /^\d{4}-\d{2}-\d{2}$/.test(fget('Hire Option Period').archivedAt));
+  ok('archived notice leaves the list and the form closes', (await F.locator('#nlist li').filter({ hasText: 'Hire Option Period' }).count()) === 0 && (await text(F, '#n-sum')) === 'Add a notice' && !(await F.isVisible('#n-archive')));
   await gotoMonth(F, dOpt);
-  ok('archived notice leaves the calendar', (await chipOn(F, dOpt, 'Option period lifting - MV Feature').count()) === 0);
+  ok('archived notice leaves the calendar', (await chipOn(F, dOpt, 'Hire Option Period - MV Feature').count()) === 0);
   ok('archive tab shows a count', /\(1\)/.test(await text(F, '#tab-a')), await text(F, '#tab-a'));
   await F.click('#tab-c');
   ok('contract card counts the archived notice', /3 notices.*\(1 archived\)/.test(await F.locator('#list .ccard').filter({ hasText: 'MV Feature' }).innerText()));
   await F.click('#tab-a');
-  ok('archive tab lists the notice', /Option period lifting/.test(await text(F, '#alist')));
+  ok('archive tab lists the notice', /Hire Option Period/.test(await text(F, '#alist')));
   await F.locator('#alist button', { hasText: 'Restore' }).click(); await saved(F);
   fn = stored().state.notices.filter((n: any) => n.cid === fcid);
-  ok('restore brings it back', !fget('Option period lifting').archived && /Restored/.test(await text(F, '#a-msg')) && /Nothing archived/.test(await text(F, '#alist')));
+  ok('restore brings it back', !fget('Hire Option Period').archived && /Restored/.test(await text(F, '#a-msg')) && /Nothing archived/.test(await text(F, '#alist')));
 
   // archive the whole contract
   await F.click('#tab-c');
@@ -476,7 +477,7 @@ function plusDays(n: number) {
   await F.locator('#list .ccard').filter({ hasText: 'MV Feature' }).locator('button:has-text("Archive contract")').click(); await saved(F);
   await F.click('#xl'); await F.waitForFunction(() => /downloaded|did not load/.test(document.getElementById('xl-msg')?.textContent || ''), null, { timeout: 5000 });
   const fsheets: any = await F.evaluate(() => (window as any).__sheets);
-  const optRow = fsheets['Notices by contract'].find((r: any[]) => r[0] === 'MV Feature' && r[5] === 'Option period lifting');
+  const optRow = fsheets['Notices by contract'].find((r: any[]) => r[0] === 'MV Feature' && r[5] === 'Hire Option Period');
   ok('Excel has the comment, the archived status and the operator', optRow && optRow[17] === 'Declare option' && optRow[9] === 'Archived' && optRow[18] === 'Ops Desk B', JSON.stringify(optRow && [optRow[9], optRow[17], optRow[18]]));
   const fsum = fsheets['Contracts'].find((r: any[]) => r[0] === 'MV Feature');
   ok('Excel contracts sheet has the operator', fsum && fsum[8] === 'Ops Desk B' && fsheets['Contracts'][0][8] === 'Operator');

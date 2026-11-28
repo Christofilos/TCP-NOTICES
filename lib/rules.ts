@@ -122,7 +122,7 @@ export function typeFor(what: string): 'shipping' | 'contract' {
 
 /*
  * Calendar colour of a notice (owner's requests): delivery and redelivery notices (green),
- * nominations (blue), option liftings (orange), and every other notice, such as those added
+ * nominations (blue), hire option periods and other option notices (orange), and every other notice, such as those added
  * with "Other (type your own)", in purple (2026-11-28). Contract dates are grey; reminder
  * dates are not shown.
  */
