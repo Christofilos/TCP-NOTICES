@@ -169,8 +169,9 @@ const PW = { 'x-app-password': 'correct horse' };
   check('failed reminder is retried next run', r.json.sent === 1);
 
   console.log('renaming saved "Option period lifting" notices');
-  check('title renamed, the rest kept', L.renamedTitle('Option period lifting') === 'Hire Option Period' && L.renamedTitle('option period lifting (5 days)') === 'Hire Option Period (5 days)');
-  check('other titles untouched', L.renamedTitle('Hire Option Period') === 'Hire Option Period' && L.renamedTitle('Notice of option period lifting') === 'Notice of option period lifting' && L.renamedTitle('Hire payment') === 'Hire payment');
+  check('title renamed, the rest kept', L.renamedTitle('Option period lifting') === 'Period lifting option' && L.renamedTitle('option period lifting (5 days)') === 'Period lifting option (5 days)');
+  check('the in-between name "Hire Option Period" is renamed too', L.renamedTitle('Hire Option Period') === 'Period lifting option' && L.renamedTitle('hire option period') === 'Period lifting option');
+  check('other titles untouched', L.renamedTitle('Period lifting option') === 'Period lifting option' && L.renamedTitle('Notice of option period lifting') === 'Notice of option period lifting' && L.renamedTitle('Hire payment') === 'Hire payment');
   {
     const old: any = { contracts: [{ id: 'oc', vessel: 'MV Old', party: 'P', ref: '', delivery: '', redelivery: '' }],
       notices: [{ id: 'op1', cid: 'oc', title: 'Option period lifting', type: 'contract', date: L.londonToday(), done: false, rems: [{ days: 3, to: ['o@x.com'] }] },
@@ -179,14 +180,14 @@ const PW = { 'x-app-password': 'correct horse' };
     fakes.db['tcp:state'] = JSON.stringify({ state: old, rev: 7, updatedAt: 'x' });
     delete fakes.db['tcp:sent'];
     r = await call(H.getState, { headers: PW });
-    check('the page receives the new name for saved notices, same revision', r.json.state.notices[0].title === 'Hire Option Period' && r.json.state.notices[1].title === 'Hire payment' && r.json.rev === 7);
+    check('the page receives the new name for saved notices, same revision', r.json.state.notices[0].title === 'Period lifting option' && r.json.state.notices[1].title === 'Hire payment' && r.json.rev === 7);
     check('nothing is rewritten just by reading', JSON.parse(fakes.db['tcp:state']).state.notices[0].title === 'Option period lifting');
     r = await call(H.putState, { method: 'PUT', headers: PW, body: { state: old, baseRev: 7 } });
-    check('a save from a device still holding the old name stores the new one', r.status === 200 && JSON.parse(fakes.db['tcp:state']).state.notices[0].title === 'Hire Option Period');
+    check('a save from a device still holding the old name stores the new one', r.status === 200 && JSON.parse(fakes.db['tcp:state']).state.notices[0].title === 'Period lifting option');
     fakes.db['tcp:state'] = JSON.stringify({ state: old, rev: 9, updatedAt: 'x' });
     const before2 = sentMails.length;
     r = await call(H.cron, { headers: { authorization: 'Bearer cronsecret' } });
-    check('reminder emails use the new name', r.json.sent === 1 && /Hire Option Period/.test(sentMails[before2].body.subject) && !/Option period lifting/.test(JSON.stringify(sentMails[before2].body)));
+    check('reminder emails use the new name', r.json.sent === 1 && /Period lifting option/.test(sentMails[before2].body.subject) && !/Option period lifting|Hire Option Period/.test(JSON.stringify(sentMails[before2].body)));
     r = await call(H.cron, { headers: { authorization: 'Bearer cronsecret' } });
     check('the renamed notice is not emailed twice', r.json.sent === 0);
     Object.keys(fakes.db).forEach(function (k) { delete fakes.db[k]; });
@@ -195,7 +196,8 @@ const PW = { 'x-app-password': 'correct horse' };
 
   console.log('calendar colours');
   const k = (t: string) => calKind({ id: 'x', cid: 'c', title: t, type: 'contract', date: '2026-12-01', done: false });
-  check('Hire Option Period is orange', k('Hire Option Period') === 'ol');
+  check('Period lifting option is orange', k('Period lifting option') === 'ol');
+  check('older notices still called "Hire Option Period" stay orange', k('Hire Option Period') === 'ol');
   check('older notices still called "Option period lifting" stay orange', k('Option period lifting') === 'ol');
   check('a hire payment is still an "other" notice', k('Hire payment') === 'ot');
 

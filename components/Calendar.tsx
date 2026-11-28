@@ -2,7 +2,7 @@
 /*
  * Month view (owner's request, 2026-11-06): grey = contract delivery or redelivery date,
  * green = delivery or redelivery notice, blue = nomination (e.g. heel nomination),
- * orange = hire option period (any title with "option"), purple = any other notice. Reminder dates and anything archived are left off.
+ * orange = period lifting option (any title with "option"), purple = any other notice. Reminder dates and anything archived are left off.
  * Double-click an entry to open it: a notice in the notice form, a date in the contract form.
  */
 import { useState } from 'react';
@@ -84,7 +84,7 @@ export default function Calendar(props: {
         <span style={{ '--c': 'var(--leg)' } as CSSProperties}>Delivery / redelivery date</span>
         <span style={{ '--c': 'var(--dn)' } as CSSProperties}>Delivery / redelivery notice</span>
         <span style={{ '--c': 'var(--hn)' } as CSSProperties}>Heel nomination</span>
-        <span style={{ '--c': 'var(--ol)' } as CSSProperties}>Hire Option Period</span>
+        <span style={{ '--c': 'var(--ol)' } as CSSProperties}>Period lifting option</span>
         <span style={{ '--c': 'var(--ot)' } as CSSProperties}>Other notice</span>
       </div>
       <p className="hint calnote">Reminders are listed on the Notices tab. Double-click an entry to open it.</p>

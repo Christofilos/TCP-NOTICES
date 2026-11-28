@@ -173,13 +173,14 @@ export function cleanState(raw: any): AppState | null {
 export interface StoredState { state: AppState; rev: number; updatedAt: string }
 
 /*
- * "Option period lifting" was renamed "Hire Option Period" (owner's request, 2026-11-28), including
+ * "Option period lifting" was renamed "Hire Option Period" and then "Period lifting option"
+ * (owner's requests, 2026-11-28), including
  * notices already saved. Old titles are renamed whenever the data is read (page, reminder emails)
  * and stored renamed on the next save. Nothing is rewritten on its own, so no device gets a
  * "someone else saved" prompt, and reminders are tracked by notice id, so none is sent twice.
  */
 export function renamedTitle(t: string): string {
-  return t.replace(/^option period lifting/i, 'Hire Option Period');
+  return t.replace(/^(option period lifting|hire option period)/i, 'Period lifting option');
 }
 
 export async function loadState(): Promise<StoredState | null> {
