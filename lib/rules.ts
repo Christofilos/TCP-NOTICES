@@ -78,22 +78,35 @@ export const PRESETS: Record<string, Preset> = {
   'Delivery notice': { anchor: 'delivery', days: 10, type: 'shipping' },
   'Redelivery notice': { anchor: 'redelivery', days: 30, type: 'shipping' }
 };
+/*
+ * Heel nomination (owner's request, 2026-11-28): "Count from" chooses the redelivery date,
+ * the delivery date, or a specific typed date. Counted from a contract date it works like the
+ * presets above, one notice per ticked period, but no period is ticked in advance because
+ * the heel nomination period is a contract term we must not invent (rule 8).
+ */
+export const HEEL = 'Heel nomination';
+export type HeelFrom = 'redelivery' | 'delivery' | 'date';
+export function heelPreset(from: HeelFrom): Preset | null {
+  return from === 'date' ? null : { anchor: from, days: 0, type: 'contract' };
+}
+
 /* There is no Type field: delivery and redelivery notices are shipping notices, everything else a contract obligation. */
 export function typeFor(what: string): 'shipping' | 'contract' {
   return PRESETS[what] ? PRESETS[what].type : 'contract';
 }
 
 /*
- * What the calendar shows (owner's request): contract dates (grey), delivery and redelivery
- * notices (green), nominations (blue) and option liftings (orange). Other notices and reminder
- * dates are left off the calendar. Returns null for a notice that is not shown.
+ * Calendar colour of a notice (owner's requests): delivery and redelivery notices (green),
+ * nominations (blue), option liftings (orange), and every other notice, such as those added
+ * with "Other (type your own)", in purple (2026-11-28). Contract dates are grey; reminder
+ * dates are not shown.
  */
-export function calKind(n: Notice): 'dn' | 'hn' | 'ol' | null {
+export function calKind(n: Notice): 'dn' | 'hn' | 'ol' | 'ot' {
   const t = n.title || '';
   if (/^(re)?delivery notice/i.test(t)) return 'dn';
   if (/nomination/i.test(t)) return 'hn';
   if (/option/i.test(t)) return 'ol';
-  return null;
+  return 'ot';
 }
 
 export const DAY_CHOICES: number[] = (function () {

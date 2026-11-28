@@ -131,8 +131,10 @@ function plusDays(n: number) {
   ok('redelivery notice date 2027-04-20', stored().state.notices.some((n: any) => n.date === '2027-04-20'));
 
   await A.selectOption('#n-what', 'Heel nomination');
-  ok('heel shows date box', await A.isVisible('#n-date'));
-  ok('heel hides day picker', !(await A.isVisible('#n-days-wrap')));
+  ok('heel offers Count from, redelivery first', await A.isVisible('#n-from') && (await A.inputValue('#n-from')) === 'redelivery');
+  await A.selectOption('#n-from', 'date');
+  ok('heel with a specific date shows date box', await A.isVisible('#n-date'));
+  ok('heel with a specific date hides day picker', !(await A.isVisible('#n-days-wrap')));
   ok('there is no Type field', (await A.locator('#n-type').count()) === 0);
   const soon = plusDays(2);
   await A.fill('#n-date', soon);
@@ -355,7 +357,7 @@ function plusDays(n: number) {
   ok('contract card shows the operator', /Operator: Maria Ops/.test(await F.locator('#list .ccard').filter({ hasText: 'MV Feature' }).innerText()));
   await F.locator('#list .ccard').filter({ hasText: 'MV Feature' }).locator('button:has-text("Add notice")').click();
   await F.click('#n-submit'); await saved(F);   // Delivery notice, 10 days by default
-  await F.selectOption('#n-what', 'Heel nomination'); await F.fill('#n-date', dHeel); await F.fill('#n-notes', 'Heel note\nsecond line');
+  await F.selectOption('#n-what', 'Heel nomination'); await F.selectOption('#n-from', 'date'); await F.fill('#n-date', dHeel); await F.fill('#n-notes', 'Heel note\nsecond line');
   await F.click('#n-submit'); await saved(F);
   ok('comments box cleared after adding', (await F.inputValue('#n-notes')) === '');
   await F.selectOption('#n-what', 'Option period lifting');
@@ -384,12 +386,12 @@ function plusDays(n: number) {
   await gotoMonth(F, dOpt);
   ok('option lifting in orange', await chipOn(F, dOpt, 'Option period lifting - MV Feature').getAttribute('class').then(c => /\bol\b/.test(c || '')));
   await gotoMonth(F, dHire);
-  ok('other notices are not on the calendar', (await chipOn(F, dHire, 'Hire payment F').count()) === 0);
+  ok('other notices are on the calendar in purple', await chipOn(F, dHire, 'Hire payment F - MV Feature').getAttribute('class').then(c => /\bot\b/.test(c || '')).catch(() => false));
   await gotoMonth(F, dDel);
   ok('delivery date still grey', await chipOn(F, dDel, 'Delivery: MV Feature').getAttribute('class').then(c => /\bleg\b/.test(c || '')));
-  ok('legend lists the new colours', /Delivery \/ redelivery notice[\s\S]*Heel nomination[\s\S]*Option lifting/.test(await text(F, '.legend')));
-  const legStyle = await F.evaluate(() => ['--dn', '--hn', '--ol'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()));
-  ok('the three colours are set and different', legStyle.every(x => x) && new Set(legStyle).size === 3, legStyle.join(' '));
+  ok('legend lists the new colours', /Delivery \/ redelivery notice[\s\S]*Heel nomination[\s\S]*Option lifting[\s\S]*Other notice/.test(await text(F, '.legend')));
+  const legStyle = await F.evaluate(() => ['--dn', '--hn', '--ol', '--ot'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()));
+  ok('the four colours are set and different', legStyle.every(x => x) && new Set(legStyle).size === 4, legStyle.join(' '));
 
   // double-click opens
   await chipOn(F, dDel, 'Delivery: MV Feature').dblclick();
@@ -485,6 +487,71 @@ function plusDays(n: number) {
   ok('second click deletes the contract and its notices', !stored().state.contracts.find((c: any) => c.id === fcid) && !stored().state.notices.some((n: any) => n.cid === fcid));
 
   /* ---------- Phone width ---------- */
+  /* ---------- Heel nomination counted from a contract date (2026-11-28) ---------- */
+  console.log('heel nomination dates');
+  const H = await device();
+  await signIn(H);
+  await H.click('#c-sum');
+  await H.fill('#c-vessel', 'MV Heel'); await H.fill('#c-party', 'Heel Ltd');
+  await H.fill('#c-del', '2027-03-01'); await H.fill('#c-red', '2027-09-30'); await H.fill('#c-red-time', '14:00');
+  await H.click('#c-submit'); await saved(H);
+  const hcid = stored().state.contracts.find((c: any) => c.vessel === 'MV Heel').id;
+  await H.locator('#list .ccard').filter({ hasText: 'MV Heel' }).locator('button:has-text("Add notice")').click();
+  await H.selectOption('#n-what', 'Heel nomination');
+  ok('Count from appears for heel nomination only', await H.isVisible('#n-from'));
+  ok('counting from redelivery shows the day picker, not the date box', await H.isVisible('#n-days-wrap') && !(await H.isVisible('#n-date')));
+  ok('no heel period is ticked in advance', (await H.locator('#n-days input:checked').count()) === 0 && /Tick at least one/.test(await text(H, '#n-hint')));
+  await H.click('#n-submit'); await H.waitForTimeout(200);
+  ok('nothing ticked: asks for a period, adds nothing', /Tick at least one/.test(await text(H, '#n-msg')) && !stored().state.notices.some((n: any) => n.cid === hcid));
+  await H.click('#n-days-dd summary');
+  await H.check('#n-days input[value="15"]'); await H.check('#n-days input[value="7"]');
+  ok('hint counts back from the redelivery date', /2 notices, counted back from the redelivery date/.test(await text(H, '#n-hint')) && /15 days = Sep 15, 2027/.test(await text(H, '#n-hint')), await text(H, '#n-hint'));
+  await H.click('#n-submit'); await saved(H);
+  let hn = stored().state.notices.filter((n: any) => n.cid === hcid);
+  const hget = (t: string) => hn.find((n: any) => n.title === t);
+  ok('one heel nomination per ticked period, counted from redelivery', hn.length === 2 && hget('Heel nomination (15 days)')?.date === '2027-09-15' && hget('Heel nomination (7 days)')?.date === '2027-09-23', hn.map((n: any) => n.title + ' ' + n.date).join(' | '));
+  ok('counted heel nominations are contract obligations', hn.every((n: any) => n.type === 'contract'));
+  ok('counted heel nominations take the redelivery time', hn.every((n: any) => n.time === '14:00'));
+  await H.selectOption('#n-from', 'delivery');
+  ok('ticks are kept when switching to the delivery date', (await H.locator('#n-days input:checked').count()) === 2 && /counted back from the delivery date/.test(await text(H, '#n-hint')));
+  await H.click('#n-submit'); await saved(H);
+  hn = stored().state.notices.filter((n: any) => n.cid === hcid);
+  ok('counted from the delivery date', hn.length === 4 && hn.some((n: any) => n.title === 'Heel nomination (15 days)' && n.date === '2027-02-14') && hn.some((n: any) => n.title === 'Heel nomination (7 days)' && n.date === '2027-02-22'), hn.map((n: any) => n.title + ' ' + n.date).join(' | '));
+  await H.selectOption('#n-from', 'date');
+  await H.fill('#n-date', '2027-06-10');
+  await H.click('#n-submit'); await saved(H);
+  hn = stored().state.notices.filter((n: any) => n.cid === hcid);
+  ok('a specific date still works', hn.length === 5 && hn.some((n: any) => n.title === 'Heel nomination' && n.date === '2027-06-10'));
+  await gotoMonth(H, '2027-09-15');
+  ok('counted heel nomination shows in blue on the calendar', /\bhn\b/.test(await chipOn(H, '2027-09-15', 'Heel nomination (15 days)').getAttribute('class') || ''));
+  await H.selectOption('#n-what', 'Delivery notice');
+  ok('Count from is hidden for other notices', !(await H.isVisible('#n-from')));
+  await H.locator('#nlist li').filter({ hasText: 'Heel nomination (15 days)' }).first().locator('.editbtn').click();
+  ok('editing a heel nomination shows its date, not Count from', (await text(H, '#n-sum')) === 'Edit notice' && !(await H.isVisible('#n-from')) && await H.isVisible('#n-date'));
+  await H.click('#n-cancel');
+
+  /* ---------- "Add notice" on a contract card always opens a fresh form (bug, 2026-11-28) ---------- */
+  console.log('add notice from a contract card');
+  const addFromCard = async () => {
+    await H.click('#tab-c');
+    await H.locator('#list .ccard').filter({ hasText: 'MV Heel' }).locator('button:has-text("Add notice")').click();
+  };
+  const freshForm = async () => (await text(H, '#n-sum')) === 'Add a notice' && (await H.inputValue('#n-what')) === 'Delivery notice'
+    && await H.isVisible('#n-days-wrap') && !(await H.isVisible('#n-other-wrap')) && !(await H.isVisible('#n-cancel'));
+  await H.selectOption('#n-what', ''); await H.fill('#n-title', 'Bunker survey'); await H.fill('#n-date', '2027-05-01');
+  await H.click('#n-submit'); await saved(H);
+  await addFromCard();
+  ok('after adding an "Other" notice, Add notice shows the notice periods again', await freshForm(), await H.inputValue('#n-what'));
+  await H.locator('#nlist li').filter({ hasText: 'Bunker survey' }).locator('.editbtn').click();
+  ok('editing a notice', (await text(H, '#n-sum')) === 'Edit notice');
+  await addFromCard();
+  ok('Add notice while editing starts a new notice instead', await freshForm(), await text(H, '#n-sum'));
+  ok('the notice being edited is left unchanged', stored().state.notices.some((n: any) => n.title === 'Bunker survey' && n.date === '2027-05-01'));
+  await H.selectOption('#n-what', 'Heel nomination'); await H.selectOption('#n-from', 'date');
+  await addFromCard();
+  ok('Count from goes back to the redelivery date', await freshForm() && (await H.inputValue('#n-from')) === 'redelivery');
+  ok('the contract is chosen for you', /MV Heel/.test(await H.evaluate(() => (document.getElementById('n-contract') as HTMLSelectElement).selectedOptions[0].textContent || '')));
+
   console.log('phone');
   const P = await device(undefined, 390);
   await P.waitForSelector('#cl-pw');

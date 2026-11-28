@@ -5,7 +5,7 @@
   --bg:#EEF2F5; --panel:#FFFFFF; --ink:#18242F; --muted:#5C6B78; --line:#D3DCE3;
   --ship:#0E7C86; --ship-bg:#DCF1F2; --con:#7B3F9E; --con-bg:#EBDDF4;
   --leg:#3C4F5E; --leg-bg:#E1E7EC;
-  --dn:#1E7B34; --dn-bg:#DDF2E2; --hn:#1F5FBF; --hn-bg:#DFE9FA; --ol:#A04B06; --ol-bg:#FCE8D6;
+  --dn:#1E7B34; --dn-bg:#DDF2E2; --hn:#1F5FBF; --hn-bg:#DFE9FA; --ol:#A04B06; --ol-bg:#FCE8D6; --ot:#7B3F9E; --ot-bg:#EBDDF4;
   --warn:#B3261E; --warn-bg:#FBE3E0; --today:#18242F;
   color-scheme:light;
 }
@@ -14,7 +14,7 @@
     --bg:#0F1920; --panel:#17252F; --ink:#E7EEF3; --muted:#9AAAB6; --line:#2B3C48;
     --ship:#5FD0D9; --ship-bg:#12383C; --con:#CFA2EC; --con-bg:#332241;
     --leg:#B9C7D2; --leg-bg:#26363F;
-    --dn:#7FD993; --dn-bg:#173A22; --hn:#8FB7FF; --hn-bg:#1A2D4D; --ol:#FFB27A; --ol-bg:#4A2A12;
+    --dn:#7FD993; --dn-bg:#173A22; --hn:#8FB7FF; --hn-bg:#1A2D4D; --ol:#FFB27A; --ol-bg:#4A2A12; --ot:#CFA2EC; --ot-bg:#332241;
     --warn:#FF9A91; --warn-bg:#4A1F1C; --today:#E7EEF3; color-scheme:dark;
   }
 }
@@ -76,13 +76,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .chip.dn{background:var(--dn-bg);color:var(--dn)}
 .chip.hn{background:var(--hn-bg);color:var(--hn)}
 .chip.ol{background:var(--ol-bg);color:var(--ol)}
+.chip.ot{background:var(--ot-bg);color:var(--ot)}
 .chip[data-nid],.chip[data-cid]{cursor:pointer}
 .chip.done{text-decoration:line-through;opacity:.6}
 .more{font-size:.68rem;color:var(--muted)}
 .dots{display:none;gap:3px;flex-wrap:wrap}
 .dot{width:8px;height:8px;border-radius:50%}
 .dot.shipping{background:var(--ship)}.dot.contract{background:var(--con)}.dot.leg{background:var(--leg)}
-.dot.dn{background:var(--dn)}.dot.hn{background:var(--hn)}.dot.ol{background:var(--ol)}
+.dot.dn{background:var(--dn)}.dot.hn{background:var(--hn)}.dot.ol{background:var(--ol)}.dot.ot{background:var(--ot)}
 @media (max-width:520px){.cell{min-height:58px}.chip,.more{display:none}.dots{display:flex}}
 .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:.8rem;color:var(--muted)}
 .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c)}

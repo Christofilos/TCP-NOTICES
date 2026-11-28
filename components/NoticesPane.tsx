@@ -5,18 +5,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { AppState, Notice, Reminder } from '../lib/types';
 import {
-  DAY_CHOICES, MAIL_RE, PRESETS, byId, currentRem, dueFor, fmtWhen, live, liveC, mailtoFor, outlookWebFor,
-  remindsOf, sortedContracts, status, todayStr, typeFor, uid
+  DAY_CHOICES, HEEL, MAIL_RE, PRESETS, byId, currentRem, dueFor, fmtWhen, live, liveC, mailtoFor, outlookWebFor,
+  heelPreset, remindsOf, sortedContracts, status, todayStr, typeFor, uid, type HeelFrom
 } from '../lib/rules';
 import { enterPresses, msgClass, runIfValid, type Msg } from './forms';
 
 type Fields = {
-  what: string; title: string; days: number[]; date: string; time: string; notes: string;
+  what: string; from: HeelFrom; title: string; days: number[]; date: string; time: string; notes: string;
   r1: string; r2: string; r3: string; to1: string; to2: string; to3: string;
 };
 
 function defaults(date: string): Fields {
-  return { what: 'Delivery notice', title: '', days: [PRESETS['Delivery notice'].days], date: date,
+  return { what: 'Delivery notice', from: 'redelivery', title: '', days: [PRESETS['Delivery notice'].days], date: date,
     time: '', notes: '',
     r1: '7', r2: '3', r3: '1', to1: '', to2: '', to3: '' };
 }
@@ -51,7 +51,9 @@ export default function NoticesPane(props: {
 
   const liveContracts = state.contracts.filter(liveC);
   const cid = liveC(byId(state, cidPick)) ? cidPick : (liveContracts[0] ? liveContracts[0].id : '');
-  const preset = PRESETS[f.what];
+  // A delivery or redelivery notice, or a heel nomination counted from a contract date.
+  const isHeel = f.what === HEEL && !editing;
+  const preset = PRESETS[f.what] || (isHeel ? heelPreset(f.from) : null);
   const ticked = f.days.slice().sort(function (a, b) { return b - a; });
 
   function set<K extends keyof Fields>(k: K, v: Fields[K]) { setF(function (o) { return Object.assign({}, o, { [k]: v }); }); }
@@ -70,6 +72,10 @@ export default function NoticesPane(props: {
     }
     setCidPick(r.cid);
     if (r.kind === 'add') {
+      // "Add notice" always starts a fresh notice, whatever the form showed before
+      // (an unfinished edit, or "Other" chosen last time). Bug report, 2026-11-28.
+      setEditing(null); setMsg({ text: '' }); setDaysOpen(false);
+      setF(defaults(props.selected));
       setOpen(true);
       setTimeout(function () { if (whatRef.current) whatRef.current.focus(); }, 0);
     }
@@ -87,6 +93,7 @@ export default function NoticesPane(props: {
       const p = PRESETS[what];
       const n = Object.assign({}, o, { what: what });
       if (p) n.days = [p.days];
+      if (what === HEEL) n.days = [];   // no heel nomination period is ticked in advance
       return n;
     });
   }
@@ -112,7 +119,7 @@ export default function NoticesPane(props: {
       return [n.rems ? '' : (days[i] === undefined ? '' : String(days[i])), ''];
     };
     const p1 = pair(0), p2 = pair(1), p3 = pair(2);
-    setF({ what: '', title: n.title, days: [], date: n.date, time: n.time || '', notes: n.notes || '', r1: p1[0], to1: p1[1], r2: p2[0], to2: p2[1], r3: p3[0], to3: p3[1] });
+    setF({ what: '', from: 'redelivery', title: n.title, days: [], date: n.date, time: n.time || '', notes: n.notes || '', r1: p1[0], to1: p1[1], r2: p2[0], to2: p2[1], r3: p3[0], to3: p3[1] });
     setTimeout(function () { if (titleRef.current) titleRef.current.focus(); }, 0);
   }
 
@@ -225,6 +232,13 @@ export default function NoticesPane(props: {
               <option value="Heel nomination">Heel nomination</option>
               <option value="Option period lifting">Option period lifting</option>
               <option value="">Other (type your own)</option>
+            </select>
+          </label>
+          <label id="n-from-wrap" hidden={!isHeel}>Count from
+            <select id="n-from" value={f.from} onChange={function (e) { set('from', e.target.value as HeelFrom); }}>
+              <option value="redelivery">Redelivery date</option>
+              <option value="delivery">Delivery date</option>
+              <option value="date">A specific date</option>
             </select>
           </label>
           <label id="n-other-wrap" hidden={f.what !== ''}>Describe it
