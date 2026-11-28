@@ -6,19 +6,19 @@ import type { KeyboardEvent } from 'react';
 import type { AppState, Notice, Reminder } from '../lib/types';
 import {
   DAY_CHOICES, HEEL, MAIL_RE, PRESETS, byId, currentRem, dueFor, fmtWhen, live, liveC, mailtoFor, outlookWebFor,
-  heelPreset, matchesFinder, matchesSearch, remindsOf, sortedContracts, status, todayStr, typeFor, uid, type HeelFrom
+  heelPreset, matchesFinder, remindsOf, sortedContracts, status, todayStr, typeFor, uid, type HeelFrom
 } from '../lib/rules';
 import { enterPresses, msgClass, runIfValid, type Msg } from './forms';
 import Finder, { type FinderState } from './Finder';
 import Pager, { usePages } from './Pager';
 
 type Fields = {
-  what: string; from: HeelFrom; title: string; days: number[]; date: string; time: string; notes: string;
+  what: string; from: HeelFrom; title: string; days: number[]; heelDays: string; date: string; time: string; notes: string;
   r1: string; r2: string; r3: string; to1: string; to2: string; to3: string;
 };
 
 function defaults(date: string): Fields {
-  return { what: 'Delivery notice', from: 'redelivery', title: '', days: [PRESETS['Delivery notice'].days], date: date,
+  return { what: 'Delivery notice', from: 'redelivery', title: '', heelDays: '', days: [PRESETS['Delivery notice'].days], date: date,
     time: '', notes: '',
     r1: '7', r2: '3', r3: '1', to1: '', to2: '', to3: '' };
 }
@@ -43,7 +43,6 @@ export default function NoticesPane(props: {
   const { state } = props;
   const [f, setF] = useState<Fields>(function () { return defaults(props.selected); });
   const [cidPick, setCidPick] = useState('');
-  const [pickFind, setPickFind] = useState('');   // "type to find" box above the contract picker
   const [editing, setEditing] = useState<string | null>(null);
   const [open, setOpen] = useState(function () { return !state.notices.length; });
   const [daysOpen, setDaysOpen] = useState(false);
@@ -60,7 +59,11 @@ export default function NoticesPane(props: {
   // A delivery or redelivery notice, or a heel nomination counted from a contract date.
   const isHeel = f.what === HEEL && !editing;
   const preset = PRESETS[f.what] || (isHeel ? heelPreset(f.from) : null);
-  const ticked = f.days.slice().sort(function (a, b) { return b - a; });
+  // Heel nomination counted from a contract date: the days are typed in one number box (owner's
+  // request, 2026-11-28), not ticked. Delivery and redelivery notices keep the tick boxes.
+  const heelCount = isHeel && !!preset;
+  const heelN = /^\d{1,4}$/.test(f.heelDays.trim()) ? parseInt(f.heelDays.trim(), 10) : NaN;
+  const ticked = heelCount ? (isNaN(heelN) ? [] : [heelN]) : f.days.slice().sort(function (a, b) { return b - a; });
 
   function set<K extends keyof Fields>(k: K, v: Fields[K]) { setF(function (o) { return Object.assign({}, o, { [k]: v }); }); }
 
@@ -76,7 +79,7 @@ export default function NoticesPane(props: {
       if (n && live(state, n)) startEdit(n);
       return;
     }
-    setCidPick(r.cid); setPickFind('');
+    setCidPick(r.cid);
     if (r.kind === 'add') {
       // "Add notice" always starts a fresh notice, whatever the form showed before
       // (an unfinished edit, or "Other" chosen last time). Bug report, 2026-11-28.
@@ -118,7 +121,7 @@ export default function NoticesPane(props: {
   }
 
   function startEdit(n: Notice) {
-    setEditing(n.id); setOpen(true); setMsg({ text: '' }); setCidPick(n.cid); setPickFind(''); openGroup(n.cid);
+    setEditing(n.id); setOpen(true); setMsg({ text: '' }); setCidPick(n.cid); openGroup(n.cid);
     const days = remindsOf(n);
     const pair = function (i: number): [string, string] {
       const r = n.rems && n.rems[i];
@@ -126,7 +129,7 @@ export default function NoticesPane(props: {
       return [n.rems ? '' : (days[i] === undefined ? '' : String(days[i])), ''];
     };
     const p1 = pair(0), p2 = pair(1), p3 = pair(2);
-    setF({ what: '', from: 'redelivery', title: n.title, days: [], date: n.date, time: n.time || '', notes: n.notes || '', r1: p1[0], to1: p1[1], r2: p2[0], to2: p2[1], r3: p3[0], to3: p3[1] });
+    setF({ what: '', from: 'redelivery', heelDays: '', title: n.title, days: [], date: n.date, time: n.time || '', notes: n.notes || '', r1: p1[0], to1: p1[1], r2: p2[0], to2: p2[1], r3: p3[0], to3: p3[1] });
     setTimeout(function () { if (titleRef.current) titleRef.current.focus(); }, 0);
   }
 
@@ -169,7 +172,7 @@ export default function NoticesPane(props: {
     if (preset) {
       const c = byId(state, cid);
       if (!c || !c[preset.anchor]) { setMsg({ text: 'This contract has no ' + preset.anchor + ' date, so these notices cannot be calculated.' }); return; }
-      if (!ticked.length) { setMsg({ text: 'Tick at least one notice period.' }); return; }
+      if (!ticked.length) { setMsg({ text: heelCount ? 'Type the number of days before the ' + preset.anchor + ' date.' : 'Tick at least one notice period.' }); return; }
       ticked.forEach(function (k) {
         toAdd.push({ title: f.what + ' (' + k + (k === 1 ? ' day)' : ' days)'), date: dueFor(c, preset, k), time: (preset.anchor === 'delivery' ? c.deliveryTime : c.redeliveryTime) || '' });
       });
@@ -208,7 +211,7 @@ export default function NoticesPane(props: {
   if (preset) {
     const c = byId(state, cid);
     if (!c || !c[preset.anchor]) hint = 'This contract has no ' + preset.anchor + ' date, so these notices cannot be calculated.';
-    else if (!ticked.length) hint = 'Tick at least one notice period.';
+    else if (!ticked.length) hint = heelCount ? 'Type the number of days before the ' + preset.anchor + ' date.' : 'Tick at least one notice period.';
     else hint = 'Will add ' + ticked.length + (ticked.length === 1 ? ' notice' : ' notices') + ', counted back from the ' + preset.anchor + ' date (' + fmtWhen(c[preset.anchor], preset.anchor === 'delivery' ? c.deliveryTime : c.redeliveryTime) + '): '
       + ticked.map(function (k) { return k + (k === 1 ? ' day' : ' days') + ' = ' + fmtWhen(dueFor(c, preset, k)); }).join('; ') + '.';
   }
@@ -217,17 +220,6 @@ export default function NoticesPane(props: {
     ['r1', 'to1', 'n-remind', 'n-to1', true], ['r2', 'to2', 'n-remind2', 'n-to2', false], ['r3', 'to3', 'n-remind3', 'n-to3', false]
   ];
   const ordinal = ['1st', '2nd', '3rd'];
-
-  // Contract picker: the typed words narrow the list. The chosen contract is always listed.
-  const pickMatches = liveContracts.filter(function (c) { return matchesSearch(c, pickFind); });
-  const pickList = !pickMatches.length ? liveContracts
-    : pickMatches.some(function (c) { return c.id === cid; }) ? pickMatches
-    : liveContracts.filter(function (c) { return c.id === cid; }).concat(pickMatches);
-  function findContract(text: string) {
-    setPickFind(text);
-    const m = liveContracts.filter(function (c) { return matchesSearch(c, text); });
-    if (m.length && !m.some(function (c) { return c.id === cid; })) setCidPick(m[0].id);
-  }
 
   // The list below the form: contracts with active notices, then what the search box lets through.
   const groupPool = sortedContracts(state).filter(liveC).filter(function (c) {
@@ -241,20 +233,11 @@ export default function NoticesPane(props: {
       <details className="block" id="ndetails" open={open} onToggle={function (e) { setOpen((e.currentTarget as HTMLDetailsElement).open); }}>
         <summary id="n-sum">{editing ? 'Edit notice' : 'Add a notice'}</summary>
         <form id="nform" ref={formRef} onSubmit={function (e) { e.preventDefault(); }} onKeyDown={enterPresses(saveRef)}>
-          <label htmlFor="n-contract">Contract</label>
-          {liveContracts.length > 1 ? (
-            <div className="pickfind">
-              <input id="n-contract-find" type="search" autoComplete="off" spellCheck={false}
-                aria-label="Type to find a contract" aria-describedby="n-contract-found" placeholder="Type to find a contract"
-                value={pickFind} onChange={function (e) { findContract(e.target.value); }}
-                onKeyDown={function (e) { if (e.key === 'Escape') findContract(''); }} />
-              {pickFind.trim() ? <small className="hint" id="n-contract-found" role="status">{pickMatches.length ? pickMatches.length + (pickMatches.length === 1 ? ' contract matches' : ' contracts match') : 'No contract matches, so all are listed'}</small> : null}
-            </div>
-          ) : null}
-          <label className="pickwrap">
-            <select id="n-contract" required value={cid} aria-label="Contract" onChange={function (e) { setCidPick(e.target.value); }}>
+          {/* No search box here: the owner asked for none in the add/edit form (2026-11-28). */}
+          <label>Contract
+            <select id="n-contract" required value={cid} onChange={function (e) { setCidPick(e.target.value); }}>
               {!liveContracts.length ? <option value="">Add a contract first</option> : null}
-              {pickList.map(function (c) {
+              {liveContracts.map(function (c) {
                 return <option key={c.id} value={c.id}>{c.vessel + ' / ' + c.party + (c.ref ? ' (' + c.ref + ')' : '')}</option>;
               })}
             </select>
@@ -280,7 +263,12 @@ export default function NoticesPane(props: {
             <input id="n-title" ref={titleRef} maxLength={80} placeholder="e.g. Hire payment" required={f.what === ''}
               value={f.title} onChange={function (e) { set('title', e.target.value); }} />
           </label>
-          <div id="n-days-wrap" role="group" aria-labelledby="n-days-label" hidden={!preset}>
+          <label id="n-heel-days-wrap" hidden={!heelCount}>{'Days before the ' + (f.from === 'delivery' ? 'delivery' : 'redelivery') + ' date'}
+            <input id="n-heel-days" type="number" min={0} max={3650} step={1} inputMode="numeric" placeholder="e.g. 7"
+              required={heelCount} value={f.heelDays} onKeyDown={wholeNumbersOnly}
+              onChange={function (e) { set('heelDays', e.target.value); }} />
+          </label>
+          <div id="n-days-wrap" role="group" aria-labelledby="n-days-label" hidden={!preset || heelCount}>
             <span className="gl" id="n-days-label">Notice periods (days before the contract date)</span>
             <details className="dd" id="n-days-dd" open={daysOpen} onToggle={function (e) { setDaysOpen((e.currentTarget as HTMLDetailsElement).open); }}>
               <summary id="n-days-sum">{ticked.length ? ticked.join(', ') + (ticked.length === 1 && ticked[0] === 1 ? ' day' : ' days') + ' selected' : 'Choose days'}</summary>

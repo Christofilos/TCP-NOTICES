@@ -503,24 +503,36 @@ function plusDays(n: number) {
   await H.locator('#list .ccard').filter({ hasText: 'MV Heel' }).locator('button:has-text("Add notice")').click();
   await H.selectOption('#n-what', 'Heel nomination');
   ok('Count from appears for heel nomination only', await H.isVisible('#n-from'));
-  ok('counting from redelivery shows the day picker, not the date box', await H.isVisible('#n-days-wrap') && !(await H.isVisible('#n-date')));
-  ok('no heel period is ticked in advance', (await H.locator('#n-days input:checked').count()) === 0 && /Tick at least one/.test(await text(H, '#n-hint')));
+  // Heel days are typed in one number box (owner's request, 2026-11-28), not ticked.
+  ok('counting from redelivery shows a number box for the days, not tick boxes or a date', await H.isVisible('#n-heel-days') && !(await H.isVisible('#n-days-wrap')) && !(await H.isVisible('#n-date')));
+  ok('the number box is labelled for the redelivery date and starts empty', /Days before the redelivery date/.test(await text(H, '#n-heel-days-wrap')) && (await H.inputValue('#n-heel-days')) === '' && /Type the number of days/.test(await text(H, '#n-hint')));
+  ok('the box is a number box', (await H.getAttribute('#n-heel-days', 'type')) === 'number');
   await H.click('#n-submit'); await H.waitForTimeout(200);
-  ok('nothing ticked: asks for a period, adds nothing', /Tick at least one/.test(await text(H, '#n-msg')) && !stored().state.notices.some((n: any) => n.cid === hcid));
-  await H.click('#n-days-dd summary');
-  await H.check('#n-days input[value="15"]'); await H.check('#n-days input[value="7"]');
-  ok('hint counts back from the redelivery date', /2 notices, counted back from the redelivery date/.test(await text(H, '#n-hint')) && /15 days = Sep 15, 2027/.test(await text(H, '#n-hint')), await text(H, '#n-hint'));
+  ok('empty: asks for the days, adds nothing', !stored().state.notices.some((n: any) => n.cid === hcid));
+  await H.press('#n-heel-days', 'e'); await H.press('#n-heel-days', '-');
+  ok('letters and minus signs cannot be typed', (await H.inputValue('#n-heel-days')) === '');
+  await H.fill('#n-heel-days', '15');
+  ok('hint counts back from the redelivery date', /1 notice, counted back from the redelivery date/.test(await text(H, '#n-hint')) && /15 days = Sep 15, 2027/.test(await text(H, '#n-hint')), await text(H, '#n-hint'));
   await H.click('#n-submit'); await saved(H);
+  await H.fill('#n-heel-days', '7'); await H.press('#n-heel-days', 'Enter'); await saved(H);
   let hn = stored().state.notices.filter((n: any) => n.cid === hcid);
   const hget = (t: string) => hn.find((n: any) => n.title === t);
-  ok('one heel nomination per ticked period, counted from redelivery', hn.length === 2 && hget('Heel nomination (15 days)')?.date === '2027-09-15' && hget('Heel nomination (7 days)')?.date === '2027-09-23', hn.map((n: any) => n.title + ' ' + n.date).join(' | '));
+  ok('one heel nomination per number typed, counted from redelivery (Enter works too)', hn.length === 2 && hget('Heel nomination (15 days)')?.date === '2027-09-15' && hget('Heel nomination (7 days)')?.date === '2027-09-23', hn.map((n: any) => n.title + ' ' + n.date).join(' | '));
   ok('counted heel nominations are contract obligations', hn.every((n: any) => n.type === 'contract'));
   ok('counted heel nominations take the redelivery time', hn.every((n: any) => n.time === '14:00'));
   await H.selectOption('#n-from', 'delivery');
-  ok('ticks are kept when switching to the delivery date', (await H.locator('#n-days input:checked').count()) === 2 && /counted back from the delivery date/.test(await text(H, '#n-hint')));
+  ok('the typed number is kept when switching to the delivery date', (await H.inputValue('#n-heel-days')) === '7' && /Days before the delivery date/.test(await text(H, '#n-heel-days-wrap')) && /counted back from the delivery date/.test(await text(H, '#n-hint')));
   await H.click('#n-submit'); await saved(H);
+  await H.fill('#n-heel-days', '15'); await H.click('#n-submit'); await saved(H);
   hn = stored().state.notices.filter((n: any) => n.cid === hcid);
   ok('counted from the delivery date', hn.length === 4 && hn.some((n: any) => n.title === 'Heel nomination (15 days)' && n.date === '2027-02-14') && hn.some((n: any) => n.title === 'Heel nomination (7 days)' && n.date === '2027-02-22'), hn.map((n: any) => n.title + ' ' + n.date).join(' | '));
+  await H.fill('#n-heel-days', '4000'); await H.click('#n-submit'); await H.waitForTimeout(300);
+  ok('more than 3650 days is refused', stored().state.notices.filter((n: any) => n.cid === hcid).length === 4);
+  await H.fill('#n-heel-days', '0');
+  ok('0 days means on the contract date itself', /0 days = Mar 1, 2027/.test(await text(H, '#n-hint')), await text(H, '#n-hint'));
+  await H.selectOption('#n-what', 'Delivery notice');
+  ok('delivery notices still use the tick boxes', await H.isVisible('#n-days-wrap') && !(await H.isVisible('#n-heel-days')));
+  await H.selectOption('#n-what', 'Heel nomination');
   await H.selectOption('#n-from', 'date');
   await H.fill('#n-date', '2027-06-10');
   await H.click('#n-submit'); await saved(H);
@@ -627,26 +639,22 @@ function plusDays(n: number) {
   await S.click('#c-submit'); await saved(S);
   ok('editing a contract out of the filter also switches back to All', await pressed('#c-ph-all') && /MV Delta/.test(await text(S, '#list')));
 
-  // "type to find" in the notice form
+  // The add/edit notice form has no search box (owner's request, 2026-11-28): just the Contract drop-down.
   await S.click('#tab-n');
-  if (!(await S.isVisible('#n-contract-find'))) await S.click('#ndetails summary');
-  await S.fill('#n-contract-find', 'charlie');
+  if (!(await S.isVisible('#n-contract'))) await S.click('#ndetails summary');
   const pickedText = async () => S.evaluate(() => (document.getElementById('n-contract') as HTMLSelectElement).selectedOptions[0].textContent || '');
-  ok('typing picks the matching contract', /MV Charlie/.test(await pickedText()) && (await S.locator('#n-contract option').count()) === 1 && /1 contract matches/.test(await text(S, '#n-contract-found')), await pickedText());
-  await S.fill('#n-contract-find', 'fleet nordic');
-  ok('several matches stay listed, the chosen one kept', (await S.locator('#n-contract option').count()) === 2 && /MV Charlie/.test(await pickedText()));
-  await S.fill('#n-contract-find', 'zzzz');
-  ok('no match lists every contract again', /No contract matches/.test(await text(S, '#n-contract-found')) && (await S.locator('#n-contract option').count()) > 4);
+  ok('no search box in the notice form', (await S.locator('#nform input[type="search"], #n-contract-find').count()) === 0);
+  ok('the Contract drop-down lists every active contract', (await S.locator('#n-contract option').count()) === stored().state.contracts.filter((c: any) => !c.archived).length);
   await S.click('#n-ph-upcoming');   // Bravo is Active now, so this filter hides it
-  await S.fill('#n-contract-find', 'bravo');
+  await S.selectOption('#n-contract', { label: 'MV Bravo / Fleet Ocean Trade (TC-2026-014)' });
   await S.selectOption('#n-what', ''); await S.fill('#n-title', 'Found by typing'); await S.fill('#n-date', plusDays(70));
   await S.click('#n-submit'); await saved(S);
   const bravoId = stored().state.contracts.find((c: any) => c.vessel === 'MV Bravo').id;
-  ok('a notice added after typing goes on that contract', stored().state.notices.some((n: any) => n.title === 'Found by typing' && n.cid === bravoId));
+  ok('a notice added goes on the contract chosen in the drop-down', stored().state.notices.some((n: any) => n.title === 'Found by typing' && n.cid === bravoId));
   ok('a notice saved on a contract the filter hides is shown (filter back to All)', await pressed('#n-ph-all') && await S.locator('#nlist li').filter({ hasText: 'Found by typing' }).isVisible());
   await S.click('#tab-c'); await S.click('#c-ph-all');
   await S.locator('#list .ccard').filter({ hasText: 'MV Delta' }).locator('button:has-text("Add notice")').click();
-  ok('Add notice on a card clears the finder and picks that contract', (await S.inputValue('#n-contract-find')) === '' && /MV Delta/.test(await pickedText()));
+  ok('Add notice on a card picks that contract', /MV Delta/.test(await pickedText()));
   await S.setViewportSize({ width: 390, height: 900 });
   await S.click('#tab-c'); await S.fill('#c-find', 'fleet');
   ok('phone: no sideways scroll with the search strip', await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
