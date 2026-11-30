@@ -138,6 +138,7 @@ Owner's request, 2026-11-28 (`components/Finder.tsx`, `phaseOf`/`matchesSearch`/
 - There is no "Showing ... / Show all" or "No contracts match" line (the owner asked for it to be removed, 2026-11-28); the counts on the status buttons say how many match.
 - Both lists show **10 contracts per page** (`PAGE_SIZE` and `usePages` in `components/Pager.tsx`) with page buttons 1 2 3 underneath, hidden when one page is enough. Changing the search or status goes back to page 1; adding or editing a contract (`jumpTo` in ContractsPane) and adding or editing a notice (`openGroup` in NoticesPane) show the page holding that contract; if the list shrinks, the page is kept in range.
 - A notice just added or edited is never hidden either: NoticesPane calls `onContractSaved` (the same `revealContract`), so the filter goes back to All if it would hide that contract.
+- The Archive tab (owner's request, 2026-11-30) has its own search box (`#a-find`, not shared with the other tabs; matches vessel, counterparty, reference, operator and notice names) and the same 10-per-page buttons (`#a-pages`). Each archived contract and each archived notice is one item; archived contracts come first.
 - The add/edit notice form has **no** search box (a "type to find" box was tried and removed at the owner's request, 2026-11-28): just the Contract drop-down. "Add notice" on a card picks that contract.
 
 ## Testing

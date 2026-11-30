@@ -720,6 +720,58 @@ function plusDays(n: number) {
   }
   await S.click('#tab-c');
 
+  /* ---------- Archive tab: search box and 10 items per page (2026-11-30) ---------- */
+  console.log('archive search and pages');
+  const arch: any = { contracts: [], notices: [] };
+  for (let i = 1; i <= 8; i++) {      // 8 archived contracts, one notice each
+    const nn = String(i).padStart(2, '0');
+    arch.contracts.push({ id: 'ac' + nn, ref: 'AR-' + nn, vessel: 'MV Archived ' + nn, party: 'Old Lines', operator: i === 3 ? 'Kim Ops' : undefined, delivery: plusDays(-900 + i), redelivery: plusDays(-400 + i), archived: true, archivedAt: plusDays(-10) });
+    arch.notices.push({ id: 'acn' + nn, cid: 'ac' + nn, title: i === 5 ? 'Bunker survey' : 'Hire ' + nn, type: 'contract', date: plusDays(-500 + i), done: false });
+  }
+  arch.contracts.push({ id: 'live1', ref: '', vessel: 'MV Live One', party: 'Active Ltd', delivery: plusDays(-30), redelivery: plusDays(300) });
+  arch.contracts.push({ id: 'live2', ref: '', vessel: 'MV Live Two', party: 'Active Ltd', delivery: plusDays(-20), redelivery: plusDays(310) });
+  for (let i = 1; i <= 7; i++) {      // 7 archived notices on two active contracts
+    arch.notices.push({ id: 'an' + i, cid: i <= 4 ? 'live1' : 'live2', title: (i === 6 ? 'Period lifting option' : 'Old notice ' + i), type: 'contract', date: plusDays(i), done: false, archived: true, archivedAt: plusDays(-1) });
+  }
+  arch.notices.push({ id: 'keep1', cid: 'live1', title: 'Still active', type: 'contract', date: plusDays(40), done: false });
+  await S.evaluate(async (st) => {
+    await fetch('/api/state', { method: 'PUT', headers: { 'x-app-password': 'test-pass', 'Content-Type': 'application/json' }, body: JSON.stringify({ state: st, baseRev: 0, force: true }) });
+  }, arch);
+  await S.setViewportSize({ width: 1200, height: 1000 });
+  await S.reload(); await S.waitForSelector('#tab-c');
+  await S.click('#tab-a');
+  const aCards = () => S.locator('#alist .acontract').count();
+  const aLines = () => S.locator('#alist li.aline').count();
+  ok('the Archive tab has a search box', await S.isVisible('#a-find'));
+  ok('page 1 shows 10 items: the 8 archived contracts first, then 2 archived notices', (await aCards()) === 8 && (await aLines()) === 2, (await aCards()) + ' + ' + (await aLines()));
+  ok('page buttons 1 2 under the archive', (await S.locator('#a-pages button').allInnerTexts()).join(' ') === '1 2' && (await curPage('a')) === '1');
+  await S.click('#a-pages button:has-text("2")');
+  ok('page 2 shows the other 5 archived notices, under their contracts', (await aCards()) === 0 && (await aLines()) === 5 && /Archived notices/.test(await text(S, '#alist')) && !/Archived contracts/.test(await text(S, '#alist')) && /MV Live Two/.test(await text(S, '#alist')));
+  await S.fill('#a-find', 'archived 07');
+  ok('search by vessel finds the archived contract, back on page 1', (await aCards()) === 1 && /MV Archived 07/.test(await text(S, '#alist')) && (await S.locator('#a-pages').count()) === 0);
+  await S.fill('#a-find', 'kim');
+  ok('search by operator', (await aCards()) === 1 && /MV Archived 03/.test(await text(S, '#alist')));
+  await S.fill('#a-find', 'bunker');
+  ok('search by notice name finds the archived contract holding it', (await aCards()) === 1 && /MV Archived 05/.test(await text(S, '#alist')));
+  await S.fill('#a-find', 'period lifting');
+  ok('search by notice name finds an archived notice', (await aCards()) === 0 && (await aLines()) === 1 && /Period lifting option/.test(await text(S, '#alist')));
+  await S.fill('#a-find', 'live one');
+  ok('search by its contract finds archived notices', (await aLines()) === 4 && (await aCards()) === 0);
+  ok('the archive search does not change the other tabs\' search', (await S.inputValue('#c-find')) === '');
+  await S.fill('#a-find', 'zzzz');
+  ok('no match: empty list, no extra message line', (await aCards()) + (await aLines()) === 0 && !/No .* match/.test(await text(S, '#pane-a')));
+  await S.press('#a-find', 'Escape');
+  ok('Escape clears the archive search', (await S.inputValue('#a-find')) === '' && (await aCards()) === 8);
+  // restoring from page 2 keeps you on a page that exists
+  await S.click('#a-pages button:has-text("2")');
+  for (let i = 0; i < 5; i++) { await S.locator('#alist li.aline').first().locator('button', { hasText: 'Restore' }).click(); await saved(S); }
+  ok('restoring every item on page 2 moves you to page 1, and the page buttons go', (await S.locator('#a-pages').count()) === 0 && (await aCards()) === 8 && (await aLines()) === 2);
+  ok('restored notices are active again', stored().state.notices.filter((n: any) => /^an/.test(n.id) && !n.archived).length === 5);
+  await S.setViewportSize({ width: 320, height: 800 });
+  ok('small phone (320px): no sideways scroll on the Archive tab with search', await S.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await S.setViewportSize({ width: 1200, height: 1000 });
+  await S.click('#tab-c');
+
   console.log('phone');
   const P = await device(undefined, 390);
   await P.waitForSelector('#cl-pw');

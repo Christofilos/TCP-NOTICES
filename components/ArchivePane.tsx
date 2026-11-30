@@ -3,10 +3,13 @@
  * Archive tab. Archived contracts (with all their notices) and archived notices of active
  * contracts are kept here, out of the calendar, the lists, the alerts and the reminder emails.
  * Restore brings them back. Delete removes them for good and needs a second click.
+ * A search box and 10 items per page with page buttons 1 2 3 (owner's request, 2026-11-30): each
+ * archived contract is one item and each archived notice is one item; contracts come first.
  */
 import { useState } from 'react';
 import type { AppState, Contract, Notice } from '../lib/types';
-import { byId, fmt, liveC, sortedContracts } from '../lib/rules';
+import { byId, fmt, liveC, matchesSearch, sortedContracts } from '../lib/rules';
+import Pager, { usePages } from './Pager';
 import { msgClass, type Msg } from './forms';
 
 export function archiveCount(state: AppState): number {
@@ -18,10 +21,36 @@ export default function ArchivePane(props: { state: AppState; hidden: boolean; c
   const { state } = props;
   const [armed, setArmed] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>({ text: '' });
+  const [q, setQ] = useState('');   // the Archive tab's own search, separate from the other tabs
 
   const archC = sortedContracts(state).filter(function (c) { return c.archived; });
   const archN = state.notices.filter(function (n) { return n.archived && liveC(byId(state, n.cid)); });
   const byDate = function (a: Notice, b: Notice) { return a.date.localeCompare(b.date); };
+
+  // One list of items: archived contracts, then archived notices (in contract order, then by date).
+  // The search matches every typed word against the contract's vessel, counterparty, reference and
+  // operator, plus the notice name (for a contract, the names of its notices).
+  type Item = { id: string; c: Contract; n?: Notice };
+  const hasWords = function (c: Contract, extra: string[]) {
+    return matchesSearch(Object.assign({}, c, { operator: [c.operator || ''].concat(extra).join(' ') }), q);
+  };
+  const order = sortedContracts(state).filter(liveC);
+  const items: Item[] = archC
+    .filter(function (c) { return hasWords(c, state.notices.filter(function (n) { return n.cid === c.id; }).map(function (n) { return n.title; })); })
+    .map(function (c): Item { return { id: 'c:' + c.id, c: c }; })
+    .concat(order.reduce(function (acc: Item[], c) {
+      archN.filter(function (n) { return n.cid === c.id && hasWords(c, [n.title]); }).sort(byDate)
+        .forEach(function (n) { acc.push({ id: n.id, c: c, n: n }); });
+      return acc;
+    }, []));
+  const pg = usePages(items, q);
+  const pageC = pg.slice.filter(function (it) { return !it.n; });
+  const pageN = pg.slice.filter(function (it) { return !!it.n; });
+  const pageGroups = pageN.reduce(function (acc: { c: Contract; ns: Notice[] }[], it) {
+    const last = acc[acc.length - 1];
+    if (last && last.c.id === it.c.id) last.ns.push(it.n as Notice); else acc.push({ c: it.c, ns: [it.n as Notice] });
+    return acc;
+  }, []);
 
   function restoreContract(c: Contract) {
     props.change(function (d) { const cur = byId(d, c.id); if (cur) { delete cur.archived; delete cur.archivedAt; } });
@@ -49,10 +78,19 @@ export default function ArchivePane(props: { state: AppState; hidden: boolean; c
     <div id="pane-a" role="tabpanel" aria-labelledby="tab-a" hidden={props.hidden}>
       <p className="hint">Archived contracts and notices are kept here. They are not shown on the calendar or in the lists, and get no alerts or reminder emails. Restore one to bring it back.</p>
       <small className={msgClass(msg)} id="a-msg" role="status">{msg.text}</small>
+      {archC.length || archN.length ? (
+        <div className="finder" role="search" aria-label="Find in the archive">
+          <input id="a-find" type="search" autoComplete="off" spellCheck={false} aria-label="Search the archive"
+            placeholder="Find vessel, party, ref, operator, notice" value={q}
+            onChange={function (e) { setQ(e.target.value); }}
+            onKeyDown={function (e) { if (e.key === 'Escape') setQ(''); }} />
+        </div>
+      ) : null}
       <div id="alist">
         {!archC.length && !archN.length ? <p className="empty">Nothing archived. To archive a notice, open it with Edit and press Archive notice. To archive a whole contract, press Archive contract on the Contracts tab.</p> : null}
-        {archC.length ? <h3 className="ahead">Archived contracts</h3> : null}
-        {archC.map(function (c) {
+        {pageC.length ? <h3 className="ahead">Archived contracts</h3> : null}
+        {pageC.map(function (it) {
+          const c = it.c;
           const ns = state.notices.filter(function (n) { return n.cid === c.id; }).sort(byDate);
           return (
             <div key={c.id} className="contract ccard agroup acontract">
@@ -82,10 +120,9 @@ export default function ArchivePane(props: { state: AppState; hidden: boolean; c
             </div>
           );
         })}
-        {archN.length ? <h3 className="ahead">Archived notices</h3> : null}
-        {sortedContracts(state).filter(liveC).map(function (c) {
-          const ns = archN.filter(function (n) { return n.cid === c.id; }).sort(byDate);
-          if (!ns.length) return null;
+        {pageN.length ? <h3 className="ahead">Archived notices</h3> : null}
+        {pageGroups.map(function (g) {
+          const c = g.c, ns = g.ns;
           return (
             <div key={c.id} className="contract ccard agroup">
               <strong>{c.vessel + ' / ' + c.party}</strong>
@@ -110,6 +147,7 @@ export default function ArchivePane(props: { state: AppState; hidden: boolean; c
           );
         })}
       </div>
+      <Pager idp="a" page={pg.page} pages={pg.pages} setPage={pg.setPage} label="Pages of the archive" topId="pane-a" />
     </div>
   );
 }
