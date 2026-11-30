@@ -31,6 +31,7 @@ export interface Notice {
   time?: string;        // optional 'HH:MM', shown only
   done: boolean;        // the on/off switch shows this the other way round: off = done (actioned)
   notes?: string;       // optional free-text comments, max 1000 characters
+  fixedDate?: boolean;  // a counted notice whose date was changed by hand: saving the contract leaves it alone
   archived?: boolean;   // archived notices are hidden everywhere except the Archive tab
   archivedAt?: string;  // 'YYYY-MM-DD'
   rems?: Reminder[];    // up to 3, largest days first

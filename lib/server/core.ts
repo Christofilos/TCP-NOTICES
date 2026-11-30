@@ -153,6 +153,7 @@ export function cleanState(raw: any): AppState | null {
     if (TIME_RE.test(n.time)) out.time = n.time;
     const notes = str(n.notes, 1000).trim(); if (notes) out.notes = notes;
     if (n.archived === true) { out.archived = true; if (DATE_RE.test(n.archivedAt)) out.archivedAt = n.archivedAt; }
+    if (n.fixedDate === true) out.fixedDate = true;
     if (Array.isArray(n.rems)) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       out.rems = n.rems.slice(0, 3).map(function (r: any): Reminder {

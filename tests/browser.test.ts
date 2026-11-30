@@ -799,13 +799,19 @@ function plusDays(n: number) {
     const r = await fetch('/api/state', { headers: { 'x-app-password': 'test-pass' } }); const j = await r.json();
     j.state.notices.forEach((n: any) => {
       if (n.cid !== cid) return;
-      if (n.title === 'Delivery notice (5 days)') n.date = '2027-02-20';        // edited by hand
       if (n.title === 'Redelivery notice (15 days)') n.done = true;              // switched off (actioned)
       if (n.title === 'Redelivery notice (20 days)') { n.archived = true; n.archivedAt = '2026-11-30'; }
     });
     await fetch('/api/state', { method: 'PUT', headers: { 'x-app-password': 'test-pass', 'Content-Type': 'application/json' }, body: JSON.stringify({ state: j.state, baseRev: j.rev }) });
   }, fcid2);
   await S.reload(); await S.waitForSelector('#tab-c');
+  // edit one counted notice's date by hand in the notice form: it is marked and kept
+  await S.click('#tab-n');
+  await S.locator('#nlist details.ngroup').filter({ hasText: 'MV Follow' }).evaluate((dd: any) => { dd.open = true; });
+  await S.locator('#nlist li').filter({ hasText: 'Delivery notice (5 days)' }).locator('.editbtn').click();
+  await S.fill('#n-date', '2027-02-20'); await S.click('#n-submit'); await saved(S);
+  ok('a counted notice whose date is changed by hand is marked (and the mark is saved)', fnt('Delivery notice (5 days)').fixedDate === true && fnt('Delivery notice (5 days)').date === '2027-02-20');
+  await S.click('#tab-c');
   // edit only the name: nothing moves
   await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Edit contract")').click();
   await S.fill('#c-ref', 'REF-1'); await S.click('#c-submit'); await saved(S);
@@ -828,6 +834,25 @@ function plusDays(n: number) {
   await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Edit contract")').click();
   await S.fill('#c-del', '2027-03-01'); await S.click('#c-submit'); await saved(S);
   ok('a second change moves them again (delivery only)', fnt('Delivery notice (10 days)').date === '2027-02-19' && fnt('Heel nomination (3 days)').date === '2027-02-26' && fnt('Redelivery notice (30 days)').date === '2027-09-20' && /2 notices were moved/.test(await text(S, '#c-msg')), await text(S, '#c-msg'));
+
+  // The owner's case: the contract's dates were changed BEFORE the fix, so its notices were left
+  // behind. Simulate that by changing the stored contract dates without moving any notice.
+  await S.evaluate(async (cid) => {
+    const r = await fetch('/api/state', { headers: { 'x-app-password': 'test-pass' } }); const j = await r.json();
+    const c = j.state.contracts.find((x: any) => x.id === cid); c.delivery = '2027-04-01'; c.redelivery = '2027-11-30';
+    await fetch('/api/state', { method: 'PUT', headers: { 'x-app-password': 'test-pass', 'Content-Type': 'application/json' }, body: JSON.stringify({ state: j.state, baseRev: j.rev }) });
+  }, fcid2);
+  await S.reload(); await S.waitForSelector('#tab-c');
+  ok('set-up: the notices are left behind on the old dates', fnt('Delivery notice (10 days)').date === '2027-02-19' && fnt('Redelivery notice (30 days)').date === '2027-09-20');
+  await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Edit contract")').click();
+  await S.click('#c-submit'); await saved(S);   // Edit, then Save without changing anything
+  ok('just saving the contract lines left-behind notices up with its dates', fnt('Delivery notice (10 days)').date === '2027-03-22' && fnt('Redelivery notice (30 days)').date === '2027-10-31' && fnt('Heel nomination (7 days)').date === '2027-11-23' && fnt('Heel nomination (3 days)').date === '2027-03-29', JSON.stringify(fnotes().map((n: any) => n.title + ' ' + n.date)));
+  ok('the message says how many were moved', /4 notices were moved/.test(await text(S, '#c-msg')), await text(S, '#c-msg'));
+  ok('the hand-edited notice still keeps its date', fnt('Delivery notice (5 days)').date === '2027-02-20');
+  ok('notices with their own date, switched off or archived are still untouched', fnt('Heel nomination').date === '2027-06-10' && fnt('Hire payment').date === '2027-04-15' && fnt('Redelivery notice (15 days)').date === '2027-09-15' && fnt('Redelivery notice (20 days)').date === '2027-09-10');
+  await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Edit contract")').click();
+  await S.click('#c-submit'); await saved(S);
+  ok('saving again when everything is in step moves nothing', (await text(S, '#c-msg')).trim() === 'Changes saved.');
 
   console.log('phone');
   const P = await device(undefined, 390);

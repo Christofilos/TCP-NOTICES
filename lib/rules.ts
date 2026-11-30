@@ -144,38 +144,44 @@ export function dueFor(c: Contract, p: Preset, k: number): string {
 }
 
 /*
- * Notices follow their contract's dates (bug fix, owner's report 2026-11-30).
- * When a contract's delivery or redelivery date (or time) is edited, notices that were counted
- * back from it move with it. A notice counts as "counted back" when its title is
- * "Delivery notice (N days)", "Redelivery notice (N days)" or "Heel nomination (N days)" AND its
- * date is still exactly the OLD contract date minus N days. So a notice whose date was edited by
- * hand, or that was given its own date, is left alone. Notices that are switched off (actioned)
- * or archived are not moved. A heel nomination follows whichever date (delivery or redelivery)
- * it was counted from. Its time follows too, unless the notice's time was changed by hand.
+ * Notices follow their contract's dates (bug fix, owner's reports 2026-11-30).
+ * Every time a contract is saved, its counted notices are lined up with its CURRENT delivery and
+ * redelivery dates: a counted notice is one titled "Delivery notice (N days)", "Redelivery notice
+ * (N days)" or "Heel nomination (N days)", and its date becomes the contract date minus N.
+ * This also repairs notices left behind when a contract's dates were changed before this fix.
+ * Left alone: notices with their own date (other titles), notices whose date was changed by hand
+ * (`fixedDate`, set by the notice edit form), and notices switched off (actioned) or archived.
+ * A heel nomination follows the date it was counted from: the one (delivery or redelivery) that
+ * its date matches, or else the one its date is nearest to. Its time follows the contract date's
+ * time unless the notice had its own different time while it was in step.
  * Changes `state.notices` in place (call inside change()); returns how many notices moved.
  */
 const COUNTED = /^(Delivery notice|Redelivery notice|Heel nomination) \((\d{1,4}) days?\)$/;
 export function followContractDates(state: AppState, before: Contract, after: Contract): number {
   const anchors: ('delivery' | 'redelivery')[] = ['delivery', 'redelivery'];
   const timeOf = function (c: Contract, a: 'delivery' | 'redelivery') { return (a === 'delivery' ? c.deliveryTime : c.redeliveryTime) || ''; };
-  const changed = anchors.filter(function (a) { return before[a] !== after[a] || timeOf(before, a) !== timeOf(after, a); });
-  if (!changed.length) return 0;
+  const minus = function (c: Contract, a: 'delivery' | 'redelivery', k: number) { return dueFor(c, { anchor: a, days: k, type: 'shipping' }, k); };
+  const gap = function (x: string, y: string) { return Math.abs(parse(x).getTime() - parse(y).getTime()); };
   let moved = 0;
   state.notices.forEach(function (n) {
-    if (n.cid !== after.id || n.done || n.archived) return;
+    if (n.cid !== after.id || n.done || n.archived || n.fixedDate) return;
     const m = COUNTED.exec(n.title || '');
     if (!m) return;
     const k = parseInt(m[2], 10);
-    const allowed: ('delivery' | 'redelivery')[] = m[1] === 'Delivery notice' ? ['delivery'] : m[1] === 'Redelivery notice' ? ['redelivery'] : anchors;
-    const from = allowed.filter(function (a) {
-      return before[a] && after[a] && n.date === dueFor(before, { anchor: a, days: k, type: 'shipping' }, k);
+    const allowed = (m[1] === 'Delivery notice' ? ['delivery'] : m[1] === 'Redelivery notice' ? ['redelivery'] : anchors)
+      .filter(function (a) { return !!after[a as 'delivery' | 'redelivery']; }) as ('delivery' | 'redelivery')[];
+    if (!allowed.length) return;
+    // In step with the contract as it was? Then we know which date it came from.
+    const inStep = allowed.filter(function (a) { return before[a] && n.date === minus(before, a, k); });
+    const from = inStep[0] || allowed.slice().sort(function (a, b) {
+      return gap(n.date, minus(before[a] ? before : after, a, k)) - gap(n.date, minus(before[b] ? before : after, b, k));
     })[0];
-    if (!from || changed.indexOf(from) === -1) return;
-    const newDate = dueFor(after, { anchor: from, days: k, type: 'shipping' }, k);
+    const newDate = minus(after, from, k);
     const oldT = timeOf(before, from), newT = timeOf(after, from);
     let touched = false;
     if (n.date !== newDate) { n.date = newDate; touched = true; }
-    if ((n.time || '') === oldT && oldT !== newT) { if (newT) n.time = newT; else delete n.time; touched = true; }
+    const keepOwnTime = inStep.length && (n.time || '') !== oldT;
+    if (!keepOwnTime && (n.time || '') !== newT) { if (newT) n.time = newT; else delete n.time; touched = true; }
     if (touched) moved++;
   });
   return moved;

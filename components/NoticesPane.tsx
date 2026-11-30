@@ -159,6 +159,8 @@ export default function NoticesPane(props: {
       props.change(function (d) {
         const cur = d.notices.filter(function (x) { return x.id === id; })[0];
         // Editing keeps the notice's type (there is no Type field).
+        // A counted notice ("... (N days)") whose date is changed by hand keeps that date when the contract is saved.
+        if (cur && cur.date !== f.date && /\(\d{1,4} days?\)$/.test(title)) cur.fixedDate = true;
         if (cur) { cur.cid = cid; cur.title = title; cur.date = f.date; cur.rems = rems; delete cur.remind; delete cur.reminds;
           if (f.time) cur.time = f.time; else delete cur.time;
           if (notes) cur.notes = notes; else delete cur.notes;
