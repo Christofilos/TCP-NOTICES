@@ -143,6 +143,44 @@ export function dueFor(c: Contract, p: Preset, k: number): string {
   const d = parse(c[p.anchor]); d.setDate(d.getDate() - k); return ymd(d);
 }
 
+/*
+ * Notices follow their contract's dates (bug fix, owner's report 2026-11-30).
+ * When a contract's delivery or redelivery date (or time) is edited, notices that were counted
+ * back from it move with it. A notice counts as "counted back" when its title is
+ * "Delivery notice (N days)", "Redelivery notice (N days)" or "Heel nomination (N days)" AND its
+ * date is still exactly the OLD contract date minus N days. So a notice whose date was edited by
+ * hand, or that was given its own date, is left alone. Notices that are switched off (actioned)
+ * or archived are not moved. A heel nomination follows whichever date (delivery or redelivery)
+ * it was counted from. Its time follows too, unless the notice's time was changed by hand.
+ * Changes `state.notices` in place (call inside change()); returns how many notices moved.
+ */
+const COUNTED = /^(Delivery notice|Redelivery notice|Heel nomination) \((\d{1,4}) days?\)$/;
+export function followContractDates(state: AppState, before: Contract, after: Contract): number {
+  const anchors: ('delivery' | 'redelivery')[] = ['delivery', 'redelivery'];
+  const timeOf = function (c: Contract, a: 'delivery' | 'redelivery') { return (a === 'delivery' ? c.deliveryTime : c.redeliveryTime) || ''; };
+  const changed = anchors.filter(function (a) { return before[a] !== after[a] || timeOf(before, a) !== timeOf(after, a); });
+  if (!changed.length) return 0;
+  let moved = 0;
+  state.notices.forEach(function (n) {
+    if (n.cid !== after.id || n.done || n.archived) return;
+    const m = COUNTED.exec(n.title || '');
+    if (!m) return;
+    const k = parseInt(m[2], 10);
+    const allowed: ('delivery' | 'redelivery')[] = m[1] === 'Delivery notice' ? ['delivery'] : m[1] === 'Redelivery notice' ? ['redelivery'] : anchors;
+    const from = allowed.filter(function (a) {
+      return before[a] && after[a] && n.date === dueFor(before, { anchor: a, days: k, type: 'shipping' }, k);
+    })[0];
+    if (!from || changed.indexOf(from) === -1) return;
+    const newDate = dueFor(after, { anchor: from, days: k, type: 'shipping' }, k);
+    const oldT = timeOf(before, from), newT = timeOf(after, from);
+    let touched = false;
+    if (n.date !== newDate) { n.date = newDate; touched = true; }
+    if ((n.time || '') === oldT && oldT !== newT) { if (newT) n.time = newT; else delete n.time; touched = true; }
+    if (touched) moved++;
+  });
+  return moved;
+}
+
 /* Email links for a notice that needs attention. */
 function mailText(state: AppState, n: Notice) {
   const c = byId(state, n.cid);

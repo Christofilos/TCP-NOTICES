@@ -772,6 +772,63 @@ function plusDays(n: number) {
   await S.setViewportSize({ width: 1200, height: 1000 });
   await S.click('#tab-c');
 
+  /* ---------- Notices follow their contract's dates (bug fix, 2026-11-30) ---------- */
+  console.log('notices follow contract dates');
+  await S.click('#tab-c'); await S.fill('#c-find', '');
+  if (!(await S.isVisible('#c-vessel'))) await S.click('#c-sum');
+  await S.fill('#c-vessel', 'MV Follow'); await S.fill('#c-party', 'Dates Ltd');
+  await S.fill('#c-del', '2027-03-01'); await S.fill('#c-red', '2027-09-30'); await S.fill('#c-red-time', '14:00');
+  await S.click('#c-submit'); await saved(S);
+  const fcid2 = stored().state.contracts.find((c: any) => c.vessel === 'MV Follow').id;
+  const addN = async (fill: () => Promise<void>) => {
+    await S.click('#tab-c'); await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Add notice")').click();
+    await fill(); await S.click('#n-submit'); await saved(S);
+  };
+  await addN(async () => { await S.click('#n-days-dd summary'); await S.check('#n-days input[value="5"]'); });          // delivery 10 + 5
+  await addN(async () => { await S.selectOption('#n-what', 'Redelivery notice'); });                                      // redelivery 30
+  await addN(async () => { await S.selectOption('#n-what', 'Heel nomination'); await S.fill('#n-heel-days', '7'); });      // heel from redelivery
+  await addN(async () => { await S.selectOption('#n-what', 'Heel nomination'); await S.selectOption('#n-from', 'delivery'); await S.fill('#n-heel-days', '3'); });
+  await addN(async () => { await S.selectOption('#n-what', 'Heel nomination'); await S.selectOption('#n-from', 'date'); await S.fill('#n-date', '2027-06-10'); });
+  await addN(async () => { await S.selectOption('#n-what', ''); await S.fill('#n-title', 'Hire payment'); await S.fill('#n-date', '2027-04-15'); });
+  await addN(async () => { await S.selectOption('#n-what', 'Redelivery notice'); await S.click('#n-days-dd summary'); await S.uncheck('#n-days input[value="30"]'); await S.check('#n-days input[value="15"]'); await S.check('#n-days input[value="20"]'); });
+  // hand-edit one notice's date, switch one off, archive one
+  const fnotes = () => stored().state.notices.filter((n: any) => n.cid === fcid2);
+  const fnt = (t: string) => fnotes().find((n: any) => n.title === t);
+  ok('set-up: 9 notices on the contract', fnotes().length === 9, fnotes().map((n: any) => n.title + ' ' + n.date).join(' | '));
+  await S.evaluate(async (cid) => {
+    const r = await fetch('/api/state', { headers: { 'x-app-password': 'test-pass' } }); const j = await r.json();
+    j.state.notices.forEach((n: any) => {
+      if (n.cid !== cid) return;
+      if (n.title === 'Delivery notice (5 days)') n.date = '2027-02-20';        // edited by hand
+      if (n.title === 'Redelivery notice (15 days)') n.done = true;              // switched off (actioned)
+      if (n.title === 'Redelivery notice (20 days)') { n.archived = true; n.archivedAt = '2026-11-30'; }
+    });
+    await fetch('/api/state', { method: 'PUT', headers: { 'x-app-password': 'test-pass', 'Content-Type': 'application/json' }, body: JSON.stringify({ state: j.state, baseRev: j.rev }) });
+  }, fcid2);
+  await S.reload(); await S.waitForSelector('#tab-c');
+  // edit only the name: nothing moves
+  await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Edit contract")').click();
+  await S.fill('#c-ref', 'REF-1'); await S.click('#c-submit'); await saved(S);
+  ok('changing only the reference moves nothing', (await text(S, '#c-msg')).trim() === 'Changes saved.' && fnt('Delivery notice (10 days)').date === '2027-02-19');
+  // the real test: new delivery and redelivery dates, new redelivery time
+  await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Edit contract")').click();
+  await S.fill('#c-del', '2027-03-11'); await S.fill('#c-red', '2027-10-20'); await S.fill('#c-red-time', '09:30');
+  await S.click('#c-submit'); await saved(S);
+  ok('delivery notice (10 days) follows the new delivery date', fnt('Delivery notice (10 days)').date === '2027-03-01', fnt('Delivery notice (10 days)').date);
+  ok('redelivery notice (30 days) follows the new redelivery date and time', fnt('Redelivery notice (30 days)').date === '2027-09-20' && fnt('Redelivery notice (30 days)').time === '09:30', JSON.stringify(fnt('Redelivery notice (30 days)')));
+  ok('heel nomination counted from redelivery follows it', fnt('Heel nomination (7 days)').date === '2027-10-13' && fnt('Heel nomination (7 days)').time === '09:30');
+  ok('heel nomination counted from delivery follows it', fnt('Heel nomination (3 days)').date === '2027-03-08');
+  ok('a heel nomination with its own date stays', fnt('Heel nomination').date === '2027-06-10');
+  ok('an Other notice stays', fnt('Hire payment').date === '2027-04-15');
+  ok('a notice whose date was edited by hand stays', fnt('Delivery notice (5 days)').date === '2027-02-20');
+  ok('a switched-off (actioned) notice stays', fnt('Redelivery notice (15 days)').date === '2027-09-15');
+  ok('an archived notice stays', fnt('Redelivery notice (20 days)').date === '2027-09-10');
+  ok('the message says how many notices moved', /4 notices were moved to follow the new dates/.test(await text(S, '#c-msg')), await text(S, '#c-msg'));
+  // and back again: they follow a second change too
+  await S.locator('#list .ccard').filter({ hasText: 'MV Follow' }).locator('button:has-text("Edit contract")').click();
+  await S.fill('#c-del', '2027-03-01'); await S.click('#c-submit'); await saved(S);
+  ok('a second change moves them again (delivery only)', fnt('Delivery notice (10 days)').date === '2027-02-19' && fnt('Heel nomination (3 days)').date === '2027-02-26' && fnt('Redelivery notice (30 days)').date === '2027-09-20' && /2 notices were moved/.test(await text(S, '#c-msg')), await text(S, '#c-msg'));
+
   console.log('phone');
   const P = await device(undefined, 390);
   await P.waitForSelector('#cl-pw');

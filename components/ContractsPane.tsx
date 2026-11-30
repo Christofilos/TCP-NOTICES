@@ -2,7 +2,7 @@
 // Contracts tab: the add/edit form and the list of contract cards.
 import { useEffect, useRef, useState } from 'react';
 import type { AppState, Contract } from '../lib/types';
-import { byId, fmt, fmtWhen, live, liveC, matchesFinder, sortedContracts, status, todayStr, uid } from '../lib/rules';
+import { byId, fmt, fmtWhen, live, liveC, matchesFinder, sortedContracts, status, todayStr, uid, followContractDates } from '../lib/rules';
 import Finder, { type FinderState } from './Finder';
 import Pager, { usePages } from './Pager';
 import { enterPresses, msgClass, runIfValid, type Msg } from './forms';
@@ -67,15 +67,20 @@ export default function ContractsPane(props: {
     const operator = f.operator.trim();
     if (editing) {
       const id = editing;
+      let moved = 0;
       props.change(function (d) {
         const cur = byId(d, id);
         if (!cur) return;
+        const before = Object.assign({}, cur);
         Object.assign(cur, vals);
         if (times.deliveryTime) cur.deliveryTime = times.deliveryTime; else delete cur.deliveryTime;
         if (times.redeliveryTime) cur.redeliveryTime = times.redeliveryTime; else delete cur.redeliveryTime;
         if (operator) cur.operator = operator; else delete cur.operator;
+        // Notices counted back from a changed delivery/redelivery date move with it.
+        moved = followContractDates(d, before, cur);
       });
-      setEditing(null); setF(BLANK); setMsg({ text: 'Changes saved.', good: true });
+      setEditing(null); setF(BLANK);
+      setMsg({ text: 'Changes saved.' + (moved ? ' ' + moved + (moved === 1 ? ' notice was' : ' notices were') + ' moved to follow the new dates.' : ''), good: true });
       props.onContractSaved(id); pg.jumpTo(id);
       return;
     }
